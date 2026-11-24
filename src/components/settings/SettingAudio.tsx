@@ -56,27 +56,26 @@ export default function SettingAudio() {
         // Fetch all audio-related settings in parallel
         const [uiSwitchResult, microphoneResult, qualityResult] =
           await Promise.all([
-            sendAsync({ method: 'getUiSwitch' }, { resultOnly: true }),
+            sendAsync({ method: 'getUiSwitch' }),
             sendAsync(
-              { method: 'getMicrophoneEmulation' },
-              { resultOnly: true }
+              { method: 'getMicrophoneEmulation' }
             ),
-            sendAsync({ method: 'getAudioQuality' }, { resultOnly: true }),
+            sendAsync({ method: 'getAudioQuality' }),
           ]);
 
         // Early return if component unmounted
         if (cancelled) return;
 
         // Update microphone emulation state
-        if (isBoolean(microphoneResult)) {
-          const micEnabled = Boolean(microphoneResult);
+        if (microphoneResult.success && isBoolean(microphoneResult.result)) {
+          const micEnabled = Boolean(microphoneResult.result);
           setMicrophoneEmulation(micEnabled);
           setDeviceSetting('microphoneEmulation', micEnabled);
           logger.info('Microphone emulation loaded:', micEnabled);
         }
 
         // Update audio playback UI visibility state
-        const hdmiAudioEnabled = uiSwitchResult?.hdmi_audio;
+        const hdmiAudioEnabled = uiSwitchResult.success ? uiSwitchResult.result?.hdmi_audio : undefined;
         if (isBoolean(hdmiAudioEnabled)) {
           const audioEnabled = Boolean(hdmiAudioEnabled);
           setAudioPlayback(audioEnabled);
@@ -85,10 +84,10 @@ export default function SettingAudio() {
         }
 
         // Update audio quality state
-        if (typeof qualityResult === 'number') {
-          setStreamQuality(qualityResult);
-          setDeviceSetting('streamQuality', qualityResult);
-          logger.info('Audio quality loaded:', qualityResult);
+        if (qualityResult.success && typeof qualityResult.result === 'number') {
+          setStreamQuality(qualityResult.result);
+          setDeviceSetting('streamQuality', qualityResult.result);
+          logger.info('Audio quality loaded:', qualityResult.result);
         }
       } catch (error) {
         if (!cancelled) {
@@ -129,7 +128,6 @@ export default function SettingAudio() {
           );
         } else {
           logger.warn('Failed to update microphone emulation:', response);
-          toast.error(t('settings:audio.microphoneEmulation.toast.failed'));
         }
       } catch (error) {
         logger.error('Error toggling microphone emulation:', error);
@@ -156,7 +154,6 @@ export default function SettingAudio() {
           toast.success(t('settings:audio.streamQuality.toast.updated'));
         } else {
           logger.warn('Failed to update audio quality:', response);
-          toast.error(t('settings:audio.streamQuality.toast.failed'));
         }
       } catch (error) {
         logger.error('Error changing audio quality:', error);
@@ -193,7 +190,6 @@ export default function SettingAudio() {
           );
         } else {
           logger.warn('Failed to update audio playback:', response);
-          toast.error(t('settings:audio.playback.toast.failed'));
         }
       } catch (error) {
         logger.error('Error toggling audio playback:', error);

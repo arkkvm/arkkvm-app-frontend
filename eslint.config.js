@@ -17,15 +17,16 @@ export default [
       'build',
       'node_modules',
       'coverage',
+      'src-tauri/target/**',
       // Auto-generated files — do not lint
       'src/assets/icons/index.ts',
       'src/router/routeConfig.ts',
       'src/components/index.ts',
-      'src/components/VirtualKeyboard/test-integration.js',
+      'tests/manual/virtual-keyboard-integration.js',
     ],
   },
   {
-    files: ['src/**/*.{ts,tsx,js,jsx}'],
+    files: ['src/**/*.{ts,tsx,js,jsx}', 'tests/**/*.{ts,tsx}'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -34,7 +35,7 @@ export default [
         ecmaFeatures: {
           jsx: true,
         },
-        project: './tsconfig.json',
+        project: ['./tsconfig.json', './tests/tsconfig.json'],
       },
     },
     plugins: {

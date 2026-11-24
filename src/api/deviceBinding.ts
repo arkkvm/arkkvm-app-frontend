@@ -14,6 +14,8 @@ export function readDeviceBindingConflict(data: unknown): { account: string; pro
 }
 
 export interface DeviceBindingResponse {
+  requestId?: string;
+  deviceReturnTo?: string;
   deviceId?: string;
   tempToken?: string;
   reason?: string;

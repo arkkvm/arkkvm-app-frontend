@@ -41,7 +41,7 @@ const KEY_LEGENDS: Record<string, KeyLegends> = {
     altGr: '#',
   },
   Digit4: {
-    base: "'",
+    base: '\'',
     shift: '4',
     altGr: '{',
   },

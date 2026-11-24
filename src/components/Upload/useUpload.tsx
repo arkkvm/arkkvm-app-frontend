@@ -1,3 +1,4 @@
+import { getRpcErrorMessage } from '@/i18n/errors';
 /**
  * Core upload hook — encapsulates all upload state, refs, and handlers.
  *
@@ -35,6 +36,7 @@ import {
   getAckStallTimeout,
   DEFAULT_LOW_WATER_MARK,
   FINALIZE_TIMEOUT,
+  HTTP_CHUNK_SIZE,
   MAX_IN_FLIGHT_BYTES,
 } from './constants';
 import type { UploadDetail, UploadDropZoneProps, UploadState } from './types';
@@ -323,10 +325,9 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
   }, [uploadState]);
 
   // ── HTTP Upload Handler (chunked) ─────────────────────────
-  // Each chunk: POST a 500 MiB slice as application/octet-stream.
+  // Each chunk: POST an HTTP_CHUNK_SIZE slice as application/octet-stream.
   // Before the 2nd+ chunk, re-call RPC to get the server-confirmed offset.
   // 202 = chunk accepted, continue; 200 = upload complete.
-  const HTTP_CHUNK_SIZE = 500 * 1024 * 1024; // Separate from WebRTC CHUNK_SIZE (4KB)
 
   const handleUploadHttp = useCallback(
     async (
@@ -507,8 +508,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
             if (userAborted || httpAbortRef.current) break;
 
             if (rpcResp.success === false) {
-              const rpcErr = rpcResp.error;
-              const errMsg = (rpcErr?.data as string) || rpcErr?.message || 'Upload init failed';
+              const errMsg = getRpcErrorMessage(rpcResp.error);
               toast.error(errMsg);
               stopSpeedMeter();
               releaseUploadLock();
@@ -536,10 +536,8 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
               return;
             }
 
-            const {
-              alreadyUploadedBytes: serverOffset,
-              dataChannel: chunkDataChannel = null,
-            } = rpcResp.result || {};
+            const { alreadyUploadedBytes: serverOffset, dataChannel: chunkDataChannel = null } =
+              rpcResp.result || {};
             const nextUploadId = resolveUploadId(chunkDataChannel);
             // Reinitialization must agree with the last HTTP confirmation.
             // Never guess which of two conflicting device offsets is correct.
@@ -854,7 +852,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
           rtcDataChannel.onbufferedamountlow = null;
           rtcDataChannel.onerror = null;
           rtcDataChannel.onclose = null;
-          if (rtcDataChannel.readyState === 'open') rtcDataChannel.close();
+          if (rtcDataChannel.readyState !== 'closed') rtcDataChannel.close();
         } catch {}
         rtcDataChannelRef.current = null;
         stopSpeedMeter();
@@ -1035,6 +1033,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
 
         // ── Chunked send loop ────────────────────────────────
         const sendNextChunk = () => {
+          if (finishedRef.current) return;
           // All bytes sent by the frontend. This only means the local `offset`
           // (sentBytes) reached file.size — it is NOT upload success. Success is
           // decided solely by the device ACK (AlreadyUploadedBytes >= Size) in
@@ -1067,7 +1066,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
           }
 
           // Channel closed
-          if (rtcDataChannel.readyState !== 'open') return;
+          if (finishedRef.current || rtcDataChannel.readyState !== 'open') return;
 
           // ── ACK sliding-window backpressure ──────────────────
           // Keep the frontend offset (sentBytes) from racing too far ahead of the
@@ -1092,6 +1091,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
           // drain before pushing more into it.
           if (rtcDataChannel.bufferedAmount >= highWaterMark) {
             waitingForDrain = true;
+            armAckStallTimer();
             logger.info('[Upload] buffer high, waiting for drain', {
               file: file.name,
               bufferedAmount: rtcDataChannel.bufferedAmount,
@@ -1108,7 +1108,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
               .slice(offset, end)
               .arrayBuffer()
               .then(buffer => {
-                if (rtcDataChannel.readyState !== 'open') return;
+                if (finishedRef.current || rtcDataChannel.readyState !== 'open') return;
 
                 try {
                   rtcDataChannel.send(buffer);
@@ -1119,7 +1119,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
                     offset,
                   });
                   const retryCurrentChunk = () => {
-                    if (rtcDataChannel.readyState !== 'open') return;
+                    if (finishedRef.current || rtcDataChannel.readyState !== 'open') return;
                     if (pausedFiles.has(file.name) || userPauseRef.current) return;
                     try {
                       rtcDataChannel.send(buffer);
@@ -1341,28 +1341,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
           sentAllButUnconfirmed: locallyDone && !remotelyDone,
           progress: totalSize > 0 ? `${((ackedBytes / totalSize) * 100).toFixed(1)}%` : '0%',
         });
-        releaseUploadLock();
-        toast.error('Upload channel closed unexpectedly');
-        setUploadState('failed');
-        try {
-          unregisterUpload?.(file.name);
-        } catch {}
-        try {
-          removeUploadController?.(file.name);
-        } catch {}
-        const nextClose = dequeueNextFile();
-        if (nextClose)
-          setTimeout(
-            () =>
-              nextClose.onReady(
-                nextClose.file,
-                nextClose.channelLabel,
-                nextClose.alreadyUploadedBytes,
-                nextClose.dataChannel,
-                nextClose.rpcParams
-              ),
-            1000
-          );
+        failUpload('Upload channel closed unexpectedly');
       };
 
       // ── onerror ────────────────────────────────────────────
@@ -1376,32 +1355,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
           ackedBytes: lastAckBytesRef.current,
           channelState: rtcDataChannel.readyState,
         });
-        toast.error(`Upload failed: ${rtcErr?.message || String(event)}`);
-        clearFinalizeTimer();
-        clearAckStallTimer();
-        releaseUploadLock();
-        setUploadState('failed');
-        stopSpeedMeter();
-        onErrorRef.current?.({ name: file.name, error: rtcErr?.message || String(event) });
-        try {
-          unregisterUpload?.(file.name);
-        } catch {}
-        try {
-          removeUploadController?.(file.name);
-        } catch {}
-        const nextErr = dequeueNextFile();
-        if (nextErr)
-          setTimeout(
-            () =>
-              nextErr.onReady(
-                nextErr.file,
-                nextErr.channelLabel,
-                nextErr.alreadyUploadedBytes,
-                nextErr.dataChannel,
-                nextErr.rpcParams
-              ),
-            1000
-          );
+        failUpload(`Upload failed: ${rtcErr?.message || String(event)}`);
       };
     },
     [sendAsync, setUploadController, removeUploadController, lowWaterMark, highWaterMark]
@@ -1548,8 +1502,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
           { showUnhandledErrorToast: false, timeout: 120000 }
         );
         if (startResp.success === false) {
-          const startErr = startResp.error;
-          const errMsg = (startErr?.data as string) || startErr?.message || 'Upload start failed';
+          const errMsg = getRpcErrorMessage(startResp.error);
           toast.error(errMsg);
           setUploadState('failed');
           onErrorRef.current?.({ name: file.name, error: errMsg });
@@ -1742,7 +1695,7 @@ export function useUpload(props: UploadDropZoneProps): UseUploadReturn {
         );
         if (startResp.success === false) {
           const errMsg =
-            (startResp.error?.data as string) || startResp.error?.message || 'Upload resume failed';
+            getRpcErrorMessage(startResp.error);
           throw new UploadResumeError('device-task-missing', errMsg);
         }
 

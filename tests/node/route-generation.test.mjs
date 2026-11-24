@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 const require = createRequire(import.meta.url);
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ts = require('typescript');
 test('shared routes remain target-independent across builds and metadata updates', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arkkvm-routes-'));

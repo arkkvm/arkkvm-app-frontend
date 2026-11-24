@@ -1,3 +1,4 @@
+import { getRpcErrorMessage } from '@/i18n/errors';
 import { readForwardingSettings, writeForwardingSetting } from '@/services/deviceSettings';
 import { Badge } from '../ui/badge';
 import { type JsonRpcHandle } from '@/hooks/useJsonRpc';
@@ -171,7 +172,7 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
         { method: 'deleteCollectedEvidence', params: { path: task.path } },
         { showUnhandledErrorToast: true }
       );
-      logger.info('deleteCollectedEvidence', deleteRes);
+      if (deleteRes.success) logger.info('deleteCollectedEvidence completed');
     },
     onError: task => {
       const elapsed = ((Date.now() - downloadStartTimeRef.current) / 1000).toFixed(2);
@@ -191,26 +192,26 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
         devChannelState,
         localLoopbackOnlyState,
       ] = await Promise.all([
-        sendAsync({ method: 'getDevModeState' }, { resultOnly: true }).catch(e => e),
-        sendAsync({ method: 'getSSHKeyState' }, { resultOnly: true }).catch(e => e),
-        sendAsync({ method: 'getUsbEmulationState' }, { resultOnly: true }).catch(e => e),
-        sendAsync({ method: 'getDevChannelState' }, { resultOnly: true }).catch(e => e),
-        sendAsync({ method: 'getLocalLoopbackOnly' }, { resultOnly: true }).catch(e => e),
+        sendAsync({ method: 'getDevModeState' }),
+        sendAsync({ method: 'getSSHKeyState' }),
+        sendAsync({ method: 'getUsbEmulationState' }),
+        sendAsync({ method: 'getDevChannelState' }),
+        sendAsync({ method: 'getLocalLoopbackOnly' }),
       ]);
       logger.info('Settings loaded', {
         localLoopbackOnly: localLoopbackOnlyState,
       });
       stopLoading('allLoading');
       if (isCancelled) return;
-      setDevChannel(!!devChannelState);
-      setDeveloperMode(!!devModeState?.enabled);
-      setLocalLoopbackOnly(!!localLoopbackOnlyState);
-      setSshKey(sshKeyState || '');
-      setUsbEmulation(!!usbEmulationState);
-      setNestedDeviceSetting(prev => ({
-        ...prev,
-        developerMode: !!devModeState?.enabled,
-      }));
+      if (devChannelState.success) setDevChannel(!!devChannelState.result);
+      if (devModeState.success) {
+        setDeveloperMode(!!devModeState.result?.enabled);
+        setNestedDeviceSetting(prev => ({ ...prev, developerMode: !!devModeState.result?.enabled }));
+      }
+      if (localLoopbackOnlyState.success) setLocalLoopbackOnly(!!localLoopbackOnlyState.result);
+      const sshKeyValue: unknown = sshKeyState.success ? sshKeyState.result : undefined;
+      if (typeof sshKeyValue === 'string') setSshKey(sshKeyValue);
+      if (usbEmulationState.success) setUsbEmulation(!!usbEmulationState.result);
     })();
     return () => {
       isCancelled = true;
@@ -270,7 +271,6 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
         }));
         setDeveloperMode(checked);
       } else {
-        toast.error(`Failed to ${checked ? 'enable' : 'disable'} Developer Mode`);
         // Rollback state
         setDeveloperMode(!checked);
       }
@@ -371,7 +371,7 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
 
         const { success, error } = await sendAsync({
           method: 'facrotyReset',
-        });
+        }, { showUnhandledErrorToast: false });
 
         if (success) {
           toast.success('Configuration reset to default successfully');
@@ -384,10 +384,10 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
           }, 30000);
         } else if (error) {
           stopLoading('resetConfig');
-          const title = getErrorReasonKey(error.data, {
+          const title = getErrorReasonKey(typeof error.data === 'string' ? error.data : undefined, {
             segmentIndex: 0,
           });
-          const reasonKey = getErrorReasonKey(error?.data, {
+          const reasonKey = getErrorReasonKey(typeof error.data === 'string' ? error.data : undefined, {
             segmentIndex: 1,
           });
           if (title && reasonKey) {
@@ -399,6 +399,7 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
             });
             return;
           }
+          toast.error(getRpcErrorMessage(error));
         }
       },
     });
@@ -418,10 +419,12 @@ export default function SettingAdvanced({ rpc }: { rpc: JsonRpcHandle }) {
       } else {
         triggerLocalFileDownload(result, result)
           .then(() => {
-            sendAsync(
+            return sendAsync(
               { method: 'deleteCollectedEvidence', params: { path: result } },
               { showUnhandledErrorToast: true }
-            );
+            ).then(response => {
+              if (response.success) logger.info('deleteCollectedEvidence completed');
+            });
           })
           .catch(err => {
             toast.error(`Download failed: ${err instanceof Error ? err.message : 'Unknown error'}`);

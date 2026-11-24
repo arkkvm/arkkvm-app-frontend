@@ -27,6 +27,12 @@ import SettingNetwork from './SettingNetwork';
 import SettingRegular from './SettingRegular';
 import SettingVideo from './SettingVideo';
 
+export const SETTINGS_TABS = [
+  'regular', 'mouse', 'keyboard', 'video', 'audio', 'hardware',
+  'accessibility', 'appearance', 'network', 'advanced',
+] as const;
+export type SettingsTab = typeof SETTINGS_TABS[number];
+
 // Shared style constants
 const itemBase =
   'cursor-pointer justify-start rounded-lg px-3 py-2 text-[var(--inactive-text-color)] text-lg flex items-center gap-x-[8px]';
@@ -39,17 +45,19 @@ export default function Settings({
   rpc,
   closeIcon,
   onNetworkReconnect,
+  initialTab = 'regular',
 }: {
   className?: string;
+  initialTab?: SettingsTab;
   rpc?: JsonRpcHandle;
   closeIcon?: React.ReactNode;
   /** Cloud mode: callback to reconnect WebRTC instead of page reload */
   onNetworkReconnect?: () => void | Promise<void>;
 }) {
   const { t } = useTranslation(['settings']);
-  const [active, setActive] = useState<string>('regular');
+  const [active, setActive] = useState<string>(initialTab);
   const closeAllPanels = useAppStore(s => s.ui.closeAllPanels);
-  const tabs: Array<{ key: string; i18nKey: string }> = [
+  const tabs: Array<{ key: SettingsTab; i18nKey: string }> = [
     {
       key: 'regular',
       i18nKey: 'settings:sidebar.regular',
@@ -102,7 +110,7 @@ export default function Settings({
       icon: <IconAdvanced className="size-[12px]" />,
     },
   ];
-  const panels: Record<string, JSX.Element> = {
+  const panels: Record<SettingsTab, JSX.Element> = {
     regular: <SettingRegular rpc={rpc} />,
     mouse: <SettingMouse rpc={rpc} />,
     keyboard: <SettingKeyboard rpc={rpc} />,

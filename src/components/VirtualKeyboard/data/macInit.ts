@@ -42,7 +42,7 @@ export const macLayout: KeyboardLayout = {
       }),
       createKeyDef('Digit0', { caps: '0', shift: '', altGr: '', 'shift+altGr': '' }),
       createKeyDef('Minus', {
-        caps: "'",
+        caps: '\'',
         altGr: '',
         'shift+altGr': '',
       }),

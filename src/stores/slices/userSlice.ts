@@ -3,6 +3,7 @@
  * Manages user login state, user information, and route permissions.
  */
 
+import { clearCloudRegistrationCredentials } from '@/utils/cloudRegistrationContext';
 import { request } from '@/api';
 import { env } from '@/utils';
 import { createLogger } from '@/utils/logger';
@@ -79,9 +80,11 @@ export const createUserSlice: StateCreator<RootState, [], [], UserSlice> = (
     bestEffort(() => get().clearUploads());
     set({ password: '', virtualMedia: { ...get().virtualMedia, customImages: [] } });
     bestEffort(() => localStorage.removeItem('token'));
+    bestEffort(() => localStorage.removeItem('cloudCsrfToken'));
     bestEffort(() => localStorage.removeItem('devices-storage'));
     bestEffort(() => sessionStorage.removeItem('csrfToken'));
     bestEffort(() => sessionStorage.removeItem('device_list_cache'));
+    bestEffort(clearCloudRegistrationCredentials);
   };
   // Same-origin tabs discard their in-memory sessions without issuing another logout.
   window.addEventListener('storage', event => {
@@ -89,8 +92,15 @@ export const createUserSlice: StateCreator<RootState, [], [], UserSlice> = (
     clearLocalSession();
     window.location.replace(env.target === 'cloud' ? '/login' : '/login-local');
   });
+  const storedToken = localStorage.getItem('token');
+  const initialToken = env.target === 'cloud' && storedToken && !/^cookie-session:[a-f0-9]{64}$/.test(storedToken)
+    ? null : storedToken;
+  // Discard old readable cloud credentials; only the Cookie authenticates the session.
+  if (storedToken && initialToken === null) localStorage.removeItem('token');
   return ({
   ...USER_DEFAULTS,
+  token: initialToken,
+  isLoggedIn: !!initialToken,
 
   setUserInfo: userInfo => set({ userInfo }),
 
@@ -128,7 +138,7 @@ export const createUserSlice: StateCreator<RootState, [], [], UserSlice> = (
       try {
         // Start with the current credentials before removing them locally.
         const remote = env.target === 'cloud'
-          ? request.get('/logout', { signal: controller.signal })
+          ? request.post('/logout', undefined, { signal: controller.signal })
           : request.post('/auth/logout', undefined, { signal: controller.signal });
         clearLocalSession();
         bestEffort(() => localStorage.setItem('arkkvm-logout', crypto.randomUUID()));

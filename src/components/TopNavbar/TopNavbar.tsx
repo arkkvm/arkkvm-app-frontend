@@ -162,12 +162,13 @@ export default function TopNavbar({
     if (!isChannelReady) return;
     startLoading('reboot');
     setIsPopoverOpen(false);
+    // Reboot may disconnect before replying; preserve the existing reconnect schedule.
     void sendAsync(
       {
         method: 'reboot',
         params: { force: false },
       },
-      { timeout: 1000 }
+      { timeout: 1000, showUnhandledErrorToast: false }
     );
     window.setTimeout(() => {
       onReconnect?.(25);
@@ -192,7 +193,13 @@ export default function TopNavbar({
   return (
     <div className="flex h-[52px] flex-row justify-between border-b border-(--border-color) bg-secondary-bg px-2 py-2 sm:h-[60px] sm:px-[18px] sm:py-[10px]">
       <div className="flex items-center">
-        <BrandLogo type={brandLogoType} size={24} />
+        {env.target === 'cloud' ? (
+          <Link to="/devices/list" aria-label={t('deviceConnect.dashboard')} className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+            <BrandLogo type={brandLogoType} size={24} />
+          </Link>
+        ) : (
+          <BrandLogo type={brandLogoType} size={24} />
+        )}
 
         {showLinks && env.target === 'cloud' && (
           <div className="flex-1 flex flex-row items-center gap-[15px] ml-[24px]">

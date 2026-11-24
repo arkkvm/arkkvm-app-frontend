@@ -30,7 +30,7 @@ export default function SettingRegular() {
         method: 'setAutoUpdateState',
         params: { enabled: next },
       });
-      if ('error' in resp) {
+      if (!resp.success) {
         logger.error('Failed to set auto update state', resp.error);
         // Rollback
         setDeviceSetting('autoUpdate', !next);

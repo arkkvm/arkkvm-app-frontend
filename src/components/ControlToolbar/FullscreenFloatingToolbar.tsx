@@ -291,15 +291,10 @@ export default function FullscreenFloatingToolbar({
   const getData = useCallback(async () => {
     if (!isChannelReady) return;
 
-    const _microphoneEmulation = await sendAsync(
-      { method: 'getMicrophoneEmulation' },
-      { resultOnly: true }
-    );
-
-    const _cameraEmulation = await sendAsync(
-      { method: 'getCameraEmulation' },
-      { resultOnly: true }
-    ).catch((e: unknown) => e);
+    const microphone = await sendAsync({ method: 'getMicrophoneEmulation' });
+    if (!microphone.success) return;
+    const camera = await sendAsync({ method: 'getCameraEmulation' });
+    if (!camera.success) return;
   }, [send, isChannelReady, sendAsync]);
   useEffect(() => {
     getData();
@@ -366,7 +361,7 @@ export default function FullscreenFloatingToolbar({
           if (item.isPopover) {
             return (
               <Popover
-                modal={['fileTransfer','virtualMedia'].includes(item.key)}
+                modal={['fileTransfer','virtualMedia', 'wol'].includes(item.key)}
                 key={item.key}
                 open={!!popoverOpen[item.key]}
                 onOpenChange={open => {

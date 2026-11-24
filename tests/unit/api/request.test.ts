@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import request from './request';
-import { server } from '../mocks/server';
+import request from '@/api/request';
+import { server } from '../../support/mocks/server';
 import { http, HttpResponse } from 'msw';
 import { env } from '@/utils/env';
 

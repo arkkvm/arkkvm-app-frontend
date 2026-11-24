@@ -23,6 +23,7 @@ import { type UploadDropZoneRef } from '../../Upload/UploadDropZone';
 import { pausedFiles, releaseUploadLock, removeFromQueue } from '../../Upload/uploadLock';
 import SelectMountAs from './SelectMountAs';
 import StorageFileItem from './StorageFileItem';
+import StorageDeleteFileDescription from './StorageDeleteFileDescription';
 import { inferMountAsByUrlSuffix } from './utils';
 import { env } from '@/utils';
 import {
@@ -65,9 +66,8 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
   const { t } = useTranslation('virtualMedia');
   const [storageTab, setStorageTab] = useState<'Available' | 'Uploading'>('Available');
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const getUploadController = useAppStore(
-    (s: any) =>
+    (s) =>
       s.getUploadController as
         | ((name: string) =>
             | {
@@ -79,13 +79,11 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
             | undefined)
         | undefined
   );
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const unregisterUpload = useAppStore(
-    (s: any) => s.unregisterUpload as ((name: string) => void) | undefined
+    (s) => s.unregisterUpload as ((name: string) => void) | undefined
   );
   const removeUploadController = useAppStore(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (s: any) => s.removeUploadController as ((name: string) => void) | undefined
+    (s) => s.removeUploadController as ((name: string) => void) | undefined
   );
 
   const uploadDropZoneRef = useRef<UploadDropZoneRef>(null);
@@ -131,7 +129,7 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
     if (!isReady) return;
     const { success, result } = (await wrap(
       'listStorageFiles',
-      sendAsync({ method: 'listStorageFiles' }, { resultOnly: false })
+      sendAsync({ method: 'listStorageFiles' })
     )) as { success: boolean; result: { files: StorageFileInfo[] } };
     const normalFiles: StorageFileItem[] = [];
     const incomplete: StorageFileItem[] = [];
@@ -193,10 +191,9 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
   const handleDeleteAllImages = useCallback(async () => {
     const { success, error } = await sendAsync(
       { method: 'clearStorageImages' },
-      { showUnhandledErrorToast: false }
+      { showUnhandledErrorToast: true }
     );
     if (!success) {
-      toast.error(t('storageDialog.details.imagesDeleteFailed'));
       throw new Error(error.message);
     }
     await Promise.all([listStorageFilesAsync(), fetchStorageDetails()]);
@@ -209,10 +206,9 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
   const handleClearLogs = useCallback(async () => {
     const { success, error } = await sendAsync(
       { method: 'clearStorageLogs' },
-      { showUnhandledErrorToast: false }
+      { showUnhandledErrorToast: true }
     );
     if (!success) {
-      toast.error(t('storageDialog.details.clearLogsFailed'));
       throw new Error(error.message);
     }
     await fetchStorageDetails();
@@ -251,38 +247,14 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
   const handleMount = useCallback(async () => {
     if (!selected) return;
     start('mount');
-    const doMount = async () =>
-      sendAsync(
-        {
-          method: 'mountWithStorage',
-          params: { filename: selected.filename, mode: mountAs },
-        },
-        { resultOnly: true, showUnhandledErrorToast: true }
-      );
     try {
-      await doMount();
+      const { success } = await sendAsync({
+        method: 'mountWithStorage',
+        params: { filename: selected.filename, mode: mountAs },
+      });
+      if (!success) return;
       onMounted?.({ filename: selected.filename, mountAs });
       onOpenChange(false);
-    } catch (err: unknown) {
-      const errObj = err as { code?: number; message?: string; data?: unknown };
-      const code = errObj?.code ?? (errObj?.data as { code?: number } | undefined)?.code;
-      const msg = String(errObj?.message || errObj?.data || '');
-      const alreadyMounted = code === -32603 && /already mounted/i.test(msg || '');
-      if (alreadyMounted) {
-        try {
-          // auto unmount then retry
-          await sendAsync({ method: 'unmountImage' }, { resultOnly: true });
-          await doMount();
-          onMounted?.({ filename: selected.filename, mountAs });
-          onOpenChange(false);
-        } catch {
-          toast.error('Mount failed after unmount');
-        } finally {
-          stop('mount');
-        }
-        return;
-      }
-      toast.error('Mount failed');
     } finally {
       stop('mount');
     }
@@ -299,7 +271,7 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
 
       confirm({
         title: t('storageDialog.deleteFile'),
-        content: t('storageDialog.deleteFileDesc', { displayName }),
+        content: <StorageDeleteFileDescription filename={displayName} />,
         type: 'error',
         confirmText: t('storageDialog.delete'),
         cancelText: t('storageDialog.cancel'),
@@ -343,7 +315,8 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
             params: {
               filename: rawFileName,
             },
-            onResponse() {
+            onResponse(resp) {
+              if ('error' in resp) return;
               toast.success(t('storageDialog.fileDeleted'));
               load();
             },
@@ -380,7 +353,7 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
 
       confirm({
         title: t('storageDialog.deleteFile'),
-        content: t('storageDialog.deleteFileDesc', { displayName }),
+        content: <StorageDeleteFileDescription filename={displayName} />,
         type: 'error',
         confirmText: t('storageDialog.delete'),
         cancelText: t('storageDialog.cancel'),
@@ -423,7 +396,8 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
           send({
             method: 'deleteStorageFile',
             params: { filename: rawFileName },
-            onResponse() {
+            onResponse(resp) {
+              if ('error' in resp) return;
               toast.success(t('storageDialog.fileDeleted'));
               // Just refresh the list without switching tabs
               listStorageFilesAsync();
@@ -614,25 +588,14 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
 
   const handleResumeUpload = useCallback(
     async (row: { id: string; name: string }) => {
-      // 1) Prefer an in-session upload controller (pause/continue in same tab).
-      const ctrl = getUploadController?.(row.name) || getUploadController?.(row.id);
-      if (ctrl && typeof ctrl.resume === 'function') {
-        try {
-          ctrl.resume();
-          setUploadRowState?.(row.id, 'running');
-          return;
-        } catch {
-          // Fall through to persisted resume or fallback picker.
-        }
-      }
-
-      // 2) Try persisted File System Access resume.
+      // Resume always reopens a transfer from the device-confirmed offset.
+      // Existing controllers stop their channel on pause; resume() is not a transfer engine.
       try {
         await uploadDropZoneRef.current?.resumeUpload(row.id);
         return;
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
-        // 3) If the persisted task/handle cannot be used, let the user
+        // If the persisted task/handle cannot be used, let the user
         //    re-select the original file and resume from the device offset.
         const recoverableCodes = new Set<UploadResumeErrorCode>([
           'file-missing',
@@ -653,7 +616,7 @@ const StorageMountDialog: React.FC<StorageMountDialogProps> = ({
         }
       }
     },
-    [getUploadController, setUploadRowState]
+    [setUploadRowState]
   );
 
   const storageCategoryActions = new Map<string, { label: string; onClick: () => void }>([

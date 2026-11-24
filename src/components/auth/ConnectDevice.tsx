@@ -54,6 +54,16 @@ export default function ConnectDevice(props: ConnectDeviceProps) {
   useEffect(() => {
     setDraft(props.name);
   }, [props.name]);
+  const conflict = props.bindingConflict;
+  const provider = conflict && ['google', 'microsoft', 'apple', 'github', 'wechat'].includes(conflict.provider)
+    ? t(`deviceConnect.providers.${conflict.provider}`) : '';
+  const boundAccount = [conflict?.account, provider].filter(Boolean).join(' / ');
+  const failureParagraphs = conflict
+    ? t(boundAccount ? 'deviceConnect.boundAccountError' : 'deviceConnect.boundAccountUnknown', {
+        account: boundAccount,
+        returnObjects: true,
+      })
+    : [props.error];
   const busy = props.loading || props.submitting || props.switching || saving;
   const save = async () => {
     if (saving) return;
@@ -104,10 +114,9 @@ export default function ConnectDevice(props: ConnectDeviceProps) {
             {props.stage === 'failure' ? (
               <DeviceConnectionFailure
                 deviceId={props.deviceId}
-                message={props.error}
-                conflict={props.bindingConflict}
-                busy={Boolean(busy)}
-                onRetry={props.onRetry}
+                title={t('deviceConnect.failureTitle')}
+                paragraphs={Array.isArray(failureParagraphs) ? failureParagraphs : [props.error]}
+                actions={!conflict && <Button variant="ghost" className="text-base" onClick={props.onRetry} disabled={Boolean(busy)}>{t('deviceConnect.retry')}</Button>}
               />
             ) : (
               <>

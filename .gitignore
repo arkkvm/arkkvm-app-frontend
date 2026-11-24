@@ -3,11 +3,9 @@
 *.local
 *.log*
 
-# Local test files
-*.test.ts
-*.test.tsx
-*.spec.ts
-*.spec.tsx
+# Tests under tests/ are versioned alongside the implementation.
+!/tests/**/*.test.*
+!/tests/**/*.spec.*
 
 # Environment variables (local overrides)
 .env.local
@@ -62,3 +60,9 @@ src/hooks/useWebRtcFile copy.ts
 /CLAUDE.md
 /docs/
 
+.codegraph
+
+# Keep local agent instructions outside version control
+/AGENTS.md
+/CLAUDE.md
+/.agents/

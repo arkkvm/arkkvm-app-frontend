@@ -1,5 +1,4 @@
 import { IconDelete1, IconReplayMusic } from '@/assets/icons';
-import { ReactComponent as IconPaused } from '@/assets/icons/Paused.svg';
 import type { TransferRow } from '@/stores/slices/fileTransferListSlice';
 import type { TFunction } from 'i18next';
 import { CirclePause, Loader2 } from 'lucide-react';

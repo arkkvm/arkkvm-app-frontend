@@ -27,7 +27,6 @@ import {
   isModifierKey,
   type VirtualKeyboardModifierState,
 } from './utils/modifierStateManager';
-import type { KeyboardLayout, KeyDefinition } from './data/keyboard-types';
 
 import { getLanguageLayoutModule, languageLayoutOptions } from './data/language-layouts';
 

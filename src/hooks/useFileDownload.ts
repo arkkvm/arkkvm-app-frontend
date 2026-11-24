@@ -10,6 +10,7 @@
  */
 
 import { createLogger } from '@/utils/logger';
+import { getRpcErrorMessage } from '@/i18n/errors';
 import { useJsonRpc } from '@/hooks/useJsonRpc';
 import { useRTCStore } from '@/stores';
 import { buildRequestHeaders } from '@/api/request';
@@ -400,7 +401,7 @@ export function useFileDownload(opts: UseFileDownloadOptions = {}) {
             );
             if (!success) {
               task.state = 'failed';
-              task.errorMessage = String(error);
+              task.errorMessage = getRpcErrorMessage(error);
               task.updatedAt = Date.now();
               runningCountRef.current--;
               onError?.(task, error);

@@ -70,14 +70,14 @@ export function VlanPendingConfirmDialog() {
     let openTimer: ReturnType<typeof window.setTimeout> | undefined;
 
     (async () => {
-      const resp = await sendAsync<'getVlanSettings'>(
+      const response = await sendAsync<'getVlanSettings'>(
         { method: 'getVlanSettings' },
-        { resultOnly: true, showUnhandledErrorToast: false }
+        { showUnhandledErrorToast: false }
       );
-      if (cancelled) return;
+      if (cancelled || !response.success) return;
       const builtGroups: ChangeGroup[] = [];
-      const pending = resp?.pending_settings;
-      const current = resp?.settings;
+      const pending = response.result?.pending_settings;
+      const current = response.result?.settings;
 
       if (!pending) {
         setOpen(false);
@@ -305,7 +305,11 @@ export function VlanPendingConfirmDialog() {
       }}
       onCountdownExpire={async () => {
         setActionsDisabled(true);
-        await sendAsync({ method: 'revertVlanSettings' });
+        const { success } = await sendAsync({ method: 'revertVlanSettings' });
+        if (!success) {
+          setActionsDisabled(false);
+          return;
+        }
         toast.warning(
           t('settings:network.applyDialog.revertedTimeout', 'Configuration reverted automatically.')
         );

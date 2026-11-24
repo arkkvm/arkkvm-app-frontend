@@ -91,7 +91,7 @@ const XTERM_OPTIONS = {
   theme: extractThemeFromDOM(),
   // Use system fonts first to ensure correct width calculation
   // 'Fira Code' is preferred but may not be loaded when fit() runs
-  fontFamily: "'SF Mono', 'Cascadia Mono', 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace",
+  fontFamily: '\'SF Mono\', \'Cascadia Mono\', \'Consolas\', \'Menlo\', \'Monaco\', \'Courier New\', monospace',
   fontSize: 13,
   fontWeight: 400,
   fontWeightBold: 700,

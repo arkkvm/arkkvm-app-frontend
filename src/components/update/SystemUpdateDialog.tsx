@@ -89,6 +89,7 @@ export function useUpdateCheck() {
           currentSystemVersion: local?.systemVersion || '',
           updateAppVersion: update?.appVersion || '',
           updateSystemVersion: update?.systemVersion || '',
+          updateSystemSummary: typeof update?.systemSummary === 'string' ? update.systemSummary : '',
         },
       }));
 
@@ -280,6 +281,11 @@ export default function SystemUpdateDialog() {
                   defaultValue: 'App:',
                 })}{' '}
                 {versionInfo.updateAppVersion}
+              </p>
+            )}
+            {versionInfo.updateSystemSummary?.trim() && (
+              <p className="max-h-60 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-sm text-muted-foreground">
+                {versionInfo.updateSystemSummary}
               </p>
             )}
             <div className="flex justify-end gap-2">

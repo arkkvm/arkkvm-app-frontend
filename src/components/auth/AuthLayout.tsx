@@ -61,8 +61,10 @@ export default function AuthLayout({
   const safeReturnToOrigin = normalizeCloudOrigin(rawReturnTo ?? env.appBaseUrl);
   const rawDeviceId = sq.get('deviceId') ?? (location.state as Record<string, unknown> | null)?.deviceId;
   const deviceId = normalizeDeviceId(rawDeviceId);
-  // Pairing always returns to Cloud for confirmation before visiting the device.
-  const returnTo = env.target === 'cloud' && deviceId
+  // Cloud OAuth always returns to this cloud UI. Device return addresses
+  // belong to the later confirmation flow, never the OAuth credential redirect.
+  // The server separately restricts MCP callbacks and emits only a grant code.
+  const returnTo = env.target === 'cloud' && sq.get('client') !== 'mcp'
     ? `${window.location.origin}/ad-login`
     : safeReturnToOrigin
     ? safeReturnToOrigin + '/ad-login'
@@ -84,7 +86,11 @@ export default function AuthLayout({
   const mergedHidden: Record<string, string> = {
     ...(deviceId ? { deviceId } : {}),
     ...(returnTo ? { returnTo } : {}),
-    ...(mcpClient && mcpReq ? { client: mcpClient, req: mcpReq } : {}),
+    ...(mcpClient && mcpReq ? {
+      client: mcpClient, req: mcpReq,
+      code_challenge: sq.get('code_challenge') ?? '',
+      code_challenge_method: sq.get('code_challenge_method') ?? '',
+    } : {}),
   } as Record<string, string>;
 
   const renderOption = (option: LoginOption) => {
@@ -106,7 +112,7 @@ export default function AuthLayout({
         }}
       >
         <Button variant="outline" className={buttonClass} type="button" disabled={loading || !optionUrl}>
-          {Icon ? <Icon className={`w-[26px] h-[26px] size-[30px] ${/\/oidc\/(github|apple|wechat)$/.test(option.actionUrl) ? '[&_path]:fill-current' : ''}`} /> : null}
+          {Icon ? <Icon className={`w-[26px] h-[26px] size-[30px] ${/\/oidc\/(github|apple)$/.test(option.actionUrl) ? '[&_path]:fill-current' : ''}`} /> : null}
           <span>{option.label}</span>
         </Button>
       </a>

@@ -1,3 +1,4 @@
+import { getRpcErrorMessage } from '@/i18n/errors';
 import { Loader2Icon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -117,31 +118,35 @@ export default function SettingVideo() {
           defaultEdid,
         ] = await Promise.all([
           sendAsync({ method: 'getStreamQualityFactor' }),
-          sendAsync({ method: 'getEDID' }, { resultOnly: true }),
-          sendAsync({ method: 'getCameraEmulation' }, { resultOnly: true }),
-          sendAsync({ method: 'getDefaultEDID' }, { resultOnly: true }),
+          sendAsync({ method: 'getEDID' }),
+          sendAsync({ method: 'getCameraEmulation' }),
+          sendAsync({ method: 'getDefaultEDID' }),
         ]);
         if (cancelled) return;
 
         // 1. Update camera emulation setting
-        setDeviceSetting('cameraEmulation', Boolean(cameraEmulationEnabled));
+        if (cameraEmulationEnabled.success) {
+          setDeviceSetting('cameraEmulation', Boolean(cameraEmulationEnabled.result));
+        }
 
         // 2. Update stream quality
         if (
-          streamQualityResp &&
-          !('error' in streamQualityResp) &&
+          streamQualityResp.success &&
           streamQualityResp.result != null
         ) {
           setDeviceSetting('videoStreamQuality', Number(streamQualityResp.result));
         }
 
+        const defaultEdidValue = defaultEdid.success ? defaultEdid.result : undefined;
+        const currentEdidValue = currentEdid.success ? currentEdid.result : undefined;
         // 3. Update default EDID in the options list
-        if (defaultEdid && typeof defaultEdid === 'string') {
-          setDeviceSetting('defaultEdid', defaultEdid);
+        if (defaultEdidValue && typeof defaultEdidValue === 'string') {
+          setDeviceSetting('defaultEdid', defaultEdidValue);
         }
 
         // 4. Determine and apply current EDID selection
-        const edidValue = currentEdid || defaultEdid;
+        if (!currentEdid.success && !defaultEdid.success) return;
+        const edidValue = currentEdidValue || defaultEdidValue;
         if (!edidValue) {
           logger.error('Failed to load EDID: both current and default EDID are empty');
           toast.error('Failed to load EDID settings');
@@ -150,11 +155,11 @@ export default function SettingVideo() {
 
         // Match EDID value to predefined options or mark as custom
         const normalizedEdidValue = edidValue.toLowerCase();
-        const normalizedDefaultEdid = defaultEdid?.toLowerCase();
+        const normalizedDefaultEdid = defaultEdidValue?.toLowerCase();
 
         if (normalizedDefaultEdid && normalizedEdidValue === normalizedDefaultEdid) {
           // Current EDID matches default EDID
-          setDeviceSetting('videoEdid', defaultEdid);
+          setDeviceSetting('videoEdid', defaultEdidValue);
           setDeviceSetting('customEdidValue', null);
           logger.info('Using default EDID');
         } else {
@@ -195,9 +200,7 @@ export default function SettingVideo() {
       params: { factor: Number(factor) },
       onResponse: resp => {
         if ('error' in resp) {
-          toast.error(
-            `Failed to set stream quality: ${resp.error?.data || 'Unknown error'}`
-          );
+          toast.error(getRpcErrorMessage(resp.error));
           return;
         }
         toast.success(
@@ -227,9 +230,7 @@ export default function SettingVideo() {
         setBusy?.(false);
         if ('error' in resp) {
           logger.warn('Failed to set EDID', resp.error);
-          toast.error(
-            `Failed to set EDID: ${resp.error?.data || 'Unknown error'}`
-          );
+          toast.error(getRpcErrorMessage(resp.error));
           return;
         }
         const newEdid = options?.setValue || edid;

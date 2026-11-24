@@ -63,6 +63,7 @@ const SetupCompletePage: React.FC = () => {
     const { success, message } = await request.post('/device/setup', params);
     setLoading(false);
     if (success) {
+      useAppStore.getState().setPassword('');
       toast.success(message);
       setTimeout(() => {
         navigate('/', { replace: true });

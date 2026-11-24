@@ -268,15 +268,13 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
     if (!isConnected) return;
     startLoading('ftFileSystemInfo');
     try {
-      const ftFileSystemInfo = await sendAsync(
+      const response = await sendAsync(
         {
           method: 'ftFileSystemInfo',
-        },
-        {
-          resultOnly: true,
         }
       );
-      logger.info('ftFileSystemInfo result', { result: ftFileSystemInfo });
+      if (!response.success) return;
+      const ftFileSystemInfo = response.result;
       setStorageInfo((ftFileSystemInfo as StorageInfo | null | undefined) ?? null);
     } finally {
       stopLoading('ftFileSystemInfo');
@@ -298,18 +296,17 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
     async (path = '/') => {
       startLoading('ftListFile');
       try {
-        const result = await sendAsync(
+        const response = await sendAsync(
           {
             method: 'ftListFile',
             params: {
               path: joinPath(path),
             },
-          },
-          {
-            resultOnly: true,
           }
         );
 
+        if (!response.success) return;
+        const result = response.result;
         if (Array.isArray(result)) {
           setSelectedCompletedRowKeys([]);
           setCurrentPath(path);
@@ -401,18 +398,17 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
   const syncGetFileTransferState = useCallback(
     async (force: boolean = false) => {
       if (!isConnected && !force) return;
-      const result = await wrap(
+      const response = await wrap<{ success: boolean; result: { target?: VMState } }>(
         'syncFetFileTransferState',
         sendAsync(
           {
             method: 'getFileTransferState',
-          },
-          {
-            resultOnly: true,
           }
         )
       );
 
+      if (!response.success) return;
+      const result = response.result;
       setFileTransferState(result?.target as VMState);
 
       if (force) {
@@ -442,16 +438,17 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
       startLoading('mountWithFileImg');
 
       if (fileTransferState !== 'None') {
-        await sendAsync(
+        const { success } = await sendAsync(
           {
             method: 'unmountWithFileImg',
             onResponse: () => {},
             onError: () => {},
-          },
-          {
-            resultOnly: true,
           }
         );
+        if (!success) {
+          stopLoading('mountWithFileImg');
+          return;
+        }
       }
 
       send({
@@ -461,14 +458,15 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
         },
         errorMessage: { prefix: 'Failed to mount image:' },
         successMessage: { prefix: 'Mounted successfully' },
-        onResponse() {
+        onResponse(resp) {
+          stopLoading('mountWithFileImg');
+          if ('error' in resp) return;
           if (target === 'Kvm') {
             getFtFileSystemInfo();
             getFtStorageDetails();
             getCompletedList();
           }
           syncGetFileTransferState();
-          stopLoading('mountWithFileImg');
         },
         onError() {
           stopLoading('mountWithFileImg');
@@ -501,7 +499,7 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
         method: 'ftDelFile',
         params: { path: joinPath(`${currentPath}/${t.name}`) },
       })
-        .then(() => ({ name: t.name, ok: true }) as DeleteResult)
+        .then((response: { success: boolean; error?: unknown }) => ({ name: t.name, ok: response.success, ...(!response.success ? { error: response.error } : {}) }) as DeleteResult)
         .catch(err => ({ name: t.name, ok: false, error: err }) as DeleteResult)
     );
     const delDirTasks = delDir.map(t =>
@@ -509,7 +507,7 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
         method: 'ftDelDir',
         params: { path: joinPath(`${currentPath}/${t.name}`) },
       })
-        .then(() => ({ name: t.name, ok: true }) as DeleteResult)
+        .then((response: { success: boolean; error?: unknown }) => ({ name: t.name, ok: response.success, ...(!response.success ? { error: response.error } : {}) }) as DeleteResult)
         .catch(err => ({ name: t.name, ok: false, error: err }) as DeleteResult)
     );
 
@@ -537,11 +535,10 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
     startLoading('deleteAllFiles');
     const { success, error } = await sendAsync(
       { method: 'clearFtUserFiles' },
-      { showUnhandledErrorToast: false }
+      { showUnhandledErrorToast: true }
     );
     stopLoading('deleteAllFiles');
     if (!success) {
-      toast.error(t('toolbar.virtualUsbDrive.storageDetails.filesDeleteFailed'));
       throw new Error(error.message);
     }
     await Promise.all([getCompletedList('/'), getFtFileSystemInfo(), getFtStorageDetails()]);
@@ -600,6 +597,7 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
           ref={inputRef}
           autoFocus
           allowChinese
+          maxLength={250}
           placeholder={t('toolbar.virtualUsbDrive.createDirDialog.placeholder')}
         />
       ),
@@ -659,7 +657,6 @@ export function useVirtualUsbDrive({ rpc }: VirtualUsbDriveProps) {
 
   // Connection state effect
   useEffect(() => {
-    logger.info('useEffect isConnected', isConnected);
     if (isConnected) {
       syncGetFileTransferState(true);
       useAppStore.getState().fileTransferList.hydrate();

@@ -35,6 +35,17 @@ export function normalizeCloudOrigin(value: unknown): string | null {
   }
 }
 
+/** Device return links accept literal private addresses or mDNS, never public websites. */
+export function normalizeDeviceReturnOrigin(value: unknown): string | null {
+  const origin = normalizeCloudOrigin(value);
+  if (!origin) return null;
+  const host = new URL(origin).hostname;
+  const privateV4 = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(host);
+  const privateV6 = /^\[(?:f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i.test(host);
+  const mdns = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local$/i.test(host);
+  return privateV4 || privateV6 || mdns || (env.isDev && /^(localhost|127\.0\.0\.1)$/.test(host)) ? origin : null;
+}
+
 /** Generic redirects allow only local paths or the current origin, including self-hosted clouds. */
 export function getSafeRedirectUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !value || hasUnsafeUrlInput(value)) return null;
@@ -62,4 +73,15 @@ export function sanitizeError(msg: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#x27;');
+}
+
+/** Remove callback credentials from the visible URL after the page captures them.
+ * This limits history/referrer exposure; it cannot undo the incoming HTTP request.
+ */
+export function clearOAuthCredentialsFromAddressBar(): void {
+  const url = new URL(window.location.href);
+  const keys = ['token', 'loginToken', 'oidcGoogle', 'clientId'];
+  if (!keys.some(key => url.searchParams.has(key))) return;
+  for (const key of keys) url.searchParams.delete(key);
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }

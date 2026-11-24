@@ -1,4 +1,5 @@
 {
+  "cloudConnection": {"title": "Cloud connection", "forbidden": "The cloud rejected the connection request (403). Sign in again or check your access.", "loading": "Verifying your session and preparing the connection…", "failed": "Could not prepare the cloud connection. Sign in again and retry.", "login": "Sign in again"},
   "errors": {
     "rpcChannelClosed": "RPC channel closed",
     "rpcDataChannelMissing": "RPC data channel does not exist",

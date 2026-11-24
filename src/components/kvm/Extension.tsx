@@ -232,10 +232,10 @@ function ExtensionCard({
               method: 'setATXPowerAction',
               params: { action: 'power-long' },
             },
-            { resultOnly: true, showUnhandledErrorToast: true }
+            { showUnhandledErrorToast: true }
           );
           setLoading(false);
-          logger.info('ATX power action completed', { action: 'power-long', result: setATXPowerActionResult });
+          if (setATXPowerActionResult.success) logger.info('ATX power action completed', { action: 'power-long', result: setATXPowerActionResult });
           setPowerPressTimer(null); // Clear timer reference
         }, LONG_PRESS_DURATION);
         setPowerPressTimer(timer);
@@ -251,10 +251,10 @@ function ExtensionCard({
               method: 'setATXPowerAction',
               params: { action: 'power-short' },
             },
-            { resultOnly: true, showUnhandledErrorToast: true }
+            { showUnhandledErrorToast: true }
           );
           setLoading(false);
-          logger.info('ATX power action completed', { action: 'power-short', result: setATXPowerActionResult });
+          if (setATXPowerActionResult.success) logger.info('ATX power action completed', { action: 'power-short', result: setATXPowerActionResult });
         } else {
           // Timer already executed, it's a long press, no further action needed
         }

@@ -37,6 +37,8 @@
     "selectFile": "选择",
     "selectedFile": "已选择",
     "deleteFileButton": "删除",
+    "deleteFilePrompt": "确定要从存储中删除此文件吗？",
+    "deleteFileWarning": "此操作无法撤销。",
     "continueUploading": "继续上传",
     "uploadImageButton": "上传镜像",
     "uploadImageTooltip": "请选择上次上传的镜像文件",

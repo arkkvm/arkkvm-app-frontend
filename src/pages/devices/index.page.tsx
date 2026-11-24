@@ -1,3 +1,4 @@
+import { loadCloudIceConfig } from '@/services/cloudIceConfig';
 /**
  * KVM Device Control Page
  *
@@ -32,6 +33,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { request } from '@/api';
 import type { kvmLocalDevice, kvmDeviceStatus } from '@/api/types';
 import { fetchDeviceSettings } from '@/services/deviceSettings';
+import { SETTINGS_TABS, type SettingsTab } from '@/components/settings/Settings';
 
 // ============================================================================
 // Internal Dependencies - Components
@@ -161,7 +163,6 @@ const KVMControlPage = () => {
   const [deviceName, _setDeviceName] = useState<string>(deviceNameFromQuery || '');
 
   const navigate = useNavigate();
-  const token = localStorage.getItem('token');
   const pressCountRef = useRef<Map<string, number>>(new Map()); // Per-key release counter
   const doubleClickTimersRef = useRef<Set<NodeJS.Timeout>>(new Set()); // Track double-click timers
   const getVideoStateTimerRef = useRef<NodeJS.Timeout | null>(null); // Video state debounce timer
@@ -216,7 +217,7 @@ const KVMControlPage = () => {
     (rawDeviceId !== undefined || target === 'cloud') && !deviceId
       ? ''
       : target === 'cloud'
-        ? `${signalingUrl}?id=${encodeURIComponent(deviceId || '')}&token=${encodeURIComponent(token || '')}`
+        ? `${signalingUrl}?id=${encodeURIComponent(deviceId || '')}`
         : `${signalingUrl}${csrfToken ? `?csrf-token=${encodeURIComponent(csrfToken)}` : ''}`;
   const isPasteTextOpen = useUiStore(s => s.isPasteTextOpen);
   const keyboardLanguage = useAppStore(s => s.keyboardLanguage) || 'en-US-qwerty';
@@ -224,6 +225,11 @@ const KVMControlPage = () => {
   const oobeAutoUpdate = useAppStore(state => state.auto_update);
   const setOobeAutoUpdate = useAppStore(state => state.setAutoUpdate);
   const toggleMain = useUiStore(s => s.toggleMain);
+  const settingsParam = new URLSearchParams(location.search).get('settings');
+  const requestedSettingsTab = target === 'device'
+    ? SETTINGS_TABS.find(tab => tab === settingsParam)
+    : undefined;
+  const openedSettingsTab = useRef<SettingsTab | null>(null);
   const setKeyboardLanguage = useAppStore(s => s.setKeyboardLanguage);
   const videoWidth = useAppStore(s => s.videoWidth);
   const videoHeight = useAppStore(s => s.videoHeight);
@@ -274,6 +280,7 @@ const KVMControlPage = () => {
   const [terminalMountKey, setTerminalMountKey] = useState<number>(0);
   const terminalChannelRef = useRef<RTCDataChannel | null>(null);
   const [allowWebSocketConnection, setAllowWebSocketConnection] = useState<boolean>(false);
+  const [cloudConnectionError, setCloudConnectionError] = useState<number | null>(null);
   const [_isMdUp, setIsMdUp] = useState<boolean>(true);
   const [ocrEnabled, setOcrEnabled] = useState<boolean>(false); // OCR feature toggle
   const [isRestarting, setIsRestarting] = useState<boolean>(false);
@@ -522,6 +529,18 @@ const KVMControlPage = () => {
     }
   });
 
+  const settingsConnectionReady = peerState === 'connected' && isChannelReady;
+  const settingsPanelOpen = visibleSettings && settingsConnectionReady;
+  useEffect(() => {
+    if (!requestedSettingsTab) {
+      openedSettingsTab.current = null;
+      return;
+    }
+    if (!settingsConnectionReady || openedSettingsTab.current === requestedSettingsTab) return;
+    openedSettingsTab.current = requestedSettingsTab;
+    if (!useAppStore.getState().ui.visible.settings) toggleMain('settings');
+  }, [requestedSettingsTab, settingsConnectionReady, toggleMain]);
+
   // Cache rpc tuple to prevent unnecessary re-renders in child components
   const rpc = useMemo(
     () => [send, isChannelReady, sendAsync] as const,
@@ -616,26 +635,24 @@ const KVMControlPage = () => {
     }
     return true;
   }
-  // Fetch ICE configuration (cloud mode)
-  const getIceConfig = async () => {
-    const { data: iceResp } = await request.post('/webrtc/ice_config', {}, {});
-
-    if (iceResp.iceServers) {
-      // Use only server-returned ICE config to avoid duplicate STUN servers
-      setIceServers(Array.isArray(iceResp.iceServers) ? iceResp.iceServers : [iceResp.iceServers]);
-      setAllowWebSocketConnection(!!iceResp.iceServers);
-    }
-  };
   useEffect(() => {
     if (rawDeviceId !== undefined && !deviceId) {
       navigate('/devices/list', { replace: true });
       return;
     }
     if (deviceId) {
-      getIceConfig();
-    } else {
-      checkLocalDeviceSetup();
+      const controller = new AbortController();
+      setAllowWebSocketConnection(false);
+      setCloudConnectionError(null);
+      void loadCloudIceConfig(controller.signal).then(result => {
+        if (controller.signal.aborted) return;
+        if (!result.success) { setCloudConnectionError(result.code); return; }
+        setIceServers(result.iceServers);
+        setAllowWebSocketConnection(true);
+      }).catch(() => { if (!controller.signal.aborted) setCloudConnectionError(0); });
+      return () => controller.abort();
     }
+    checkLocalDeviceSetup();
   }, [deviceId, rawDeviceId, navigate]);
 
   useEffect(() => {
@@ -722,21 +739,21 @@ const KVMControlPage = () => {
       audioPlaybackResult,
       usbDevicesResult,
       mcpEnabledResult,
-    ]: [unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown] = await Promise.all(
+    ] = await Promise.all(
       [
-        sendAsync({ method: 'getCameraEmulation' }, { resultOnly: true }).catch(e => e),
-        sendAsync({ method: 'getMicrophoneEmulation' }, { resultOnly: true }).catch(e => e),
-        sendAsync({ method: 'getFileTransfer' }, { resultOnly: true }),
-        sendAsync({ method: 'getCurrentVersion', params: { showUI: true } }, { resultOnly: true }),
-        sendAsync({ method: 'getAutoUpdateState' }, { resultOnly: true }),
-        sendAsync({ method: 'getUiSwitch' }, { resultOnly: true }),
-        sendAsync({ method: 'getAudioPlayback' }, { resultOnly: true }),
-        sendAsync({ method: 'getUsbDevices' }, { resultOnly: true }),
-        sendAsync({ method: 'getMcpEnabled' }, { resultOnly: true }).catch(() => undefined),
+        sendAsync({ method: 'getCameraEmulation' }),
+        sendAsync({ method: 'getMicrophoneEmulation' }),
+        sendAsync({ method: 'getFileTransfer' }),
+        sendAsync({ method: 'getCurrentVersion', params: { showUI: true } }),
+        sendAsync({ method: 'getAutoUpdateState' }),
+        sendAsync({ method: 'getUiSwitch' }),
+        sendAsync({ method: 'getAudioPlayback' }),
+        sendAsync({ method: 'getUsbDevices' }),
+        sendAsync({ method: 'getMcpEnabled' }),
       ]
     );
     if (target === 'cloud' && deviceId) {
-      const url = getCloudDeviceVersionUrl(window.location.href, deviceId, systemVersionResult);
+      const url = getCloudDeviceVersionUrl(window.location.href, deviceId, systemVersionResult.success ? systemVersionResult.result : undefined);
       if (url) {
         window.location.replace(url);
         return;
@@ -744,17 +761,17 @@ const KVMControlPage = () => {
     }
     setNestedDeviceSetting(prev => ({
       ...prev,
-      mcpEnabled: typeof mcpEnabledResult === 'boolean' ? mcpEnabledResult : undefined,
-      microphoneEmulation: microphoneEmulation as boolean,
-      cameraEmulation: cameraEmulation as boolean,
-      fileTransfer: fileTransfer as boolean,
-      autoUpdate: autoUpdate as boolean,
-      ...(systemVersionResult || {}),
-      audioPlayback: audioPlaybackResult,
-      showAudioPlaybackUI: uiSwitchResult?.hdmi_audio,
-      usbDeviceConfig: usbDevicesResult
-        ? ({ ...defaultUsbDeviceConfig, ...(usbDevicesResult as object) } as UsbDeviceConfig)
-        : undefined,
+      ...(mcpEnabledResult.success ? { mcpEnabled: mcpEnabledResult.result } : {}),
+      ...(microphoneEmulation.success && typeof microphoneEmulation.result === 'boolean' ? { microphoneEmulation: microphoneEmulation.result } : {}),
+      ...(cameraEmulation.success && typeof cameraEmulation.result === 'boolean' ? { cameraEmulation: cameraEmulation.result } : {}),
+      ...(fileTransfer.success && typeof fileTransfer.result === 'boolean' ? { fileTransfer: fileTransfer.result } : {}),
+      ...(autoUpdate.success && typeof autoUpdate.result === 'boolean' ? { autoUpdate: autoUpdate.result } : {}),
+      ...(systemVersionResult.success ? systemVersionResult.result || {} : {}),
+      ...(audioPlaybackResult.success && typeof audioPlaybackResult.result === 'boolean' ? { audioPlayback: audioPlaybackResult.result } : {}),
+      ...(uiSwitchResult.success ? { showAudioPlaybackUI: uiSwitchResult.result?.hdmi_audio } : {}),
+      ...(usbDevicesResult.success && usbDevicesResult.result
+        ? { usbDeviceConfig: { ...defaultUsbDeviceConfig, ...(usbDevicesResult.result as object) } as UsbDeviceConfig }
+        : {}),
     }));
   }, [sendAsync, isChannelReady, target, deviceId]);
   const getVideoStateAsyn = useCallback(async () => {
@@ -765,10 +782,10 @@ const KVMControlPage = () => {
       clearTimeout(getVideoStateTimerRef.current);
     }
     getVideoStateTimerRef.current = setTimeout(async () => {
-      const { result } = await sendAsync({
+      const { success, result } = await sendAsync({
         method: 'getVideoState',
-      });
-      if (result) {
+      }, { showUnhandledErrorToast: false });
+      if (success && result) {
         setVideoResolution(result.width, result.height);
       }
       getVideoStateTimerRef.current = null;
@@ -793,7 +810,7 @@ const KVMControlPage = () => {
   const getSettings = async () => {
     try {
       const resp = await sendAsync({ method: 'getDeviceID' });
-      if ('result' in resp && resp.result) {
+      if (resp.success && resp.result) {
         const id = String(resp.result);
 
         setActiveDevice(id);
@@ -805,17 +822,16 @@ const KVMControlPage = () => {
         try {
           const localAuto = devices[id]?.autoUpdate;
           if (typeof localAuto === 'boolean') {
-            await sendAsync({
+            const { success } = await sendAsync({
               method: 'setAutoUpdateState',
               params: { enabled: localAuto },
             });
+            if (!success) logger.warn('Failed to sync automatic update preference');
           }
         } catch {}
         // Fetch device settings and write to store
         try {
-          const partial = await fetchDeviceSettings(
-            sendAsync as Parameters<typeof fetchDeviceSettings>[0]
-          );
+          const partial = await fetchDeviceSettings(sendAsync);
           setNestedDeviceSettingById(id, prev => ({
             ...prev,
             ...partial,
@@ -1756,13 +1772,15 @@ const KVMControlPage = () => {
                   <SlidePanel
                     open={true}
                     side="left"
-                    width={visibleSettings ? 'min(700px,  calc(100vw - 40px))' : 0}
+                    width={settingsPanelOpen ? 'min(700px,  calc(100vw - 40px))' : 0}
                     duration={300}
                     position="inline"
                     contentClassName="h-full shrink-0"
                   >
-                    {visibleSettings && (
+                    {settingsPanelOpen && (
                       <Settings
+                        key={requestedSettingsTab || 'regular'}
+                        initialTab={requestedSettingsTab || 'regular'}
                         className="h-full w-full"
                         rpc={rpc}
                         closeIcon={<IconToLeft />}
@@ -1841,6 +1859,18 @@ const KVMControlPage = () => {
                         mouseInputMode={mouseInputMode}
                         enhancement={enhancement}
                         rtcConfig={rtcConfigMemo}
+                        onConnectionLost={(_type, reason) => {
+                          if (!deviceId) return;
+                          if (reason === 'session-replaced') {
+                            sessionPreemptedRef.current = true;
+                            setShowSessionConflictDialog(true);
+                          } else if (reason === 'authorization-revoked' || reason === 'authorization-forbidden') {
+                            setCloudConnectionError(reason === 'authorization-forbidden' ? 403 : 401);
+                            if (reason === 'authorization-revoked') navigate('/login', { replace: true });
+                          } else return;
+                          setAllowWebSocketConnection(false);
+                          resetRTC();
+                        }}
                         captureAudio={true}
                         onPeerConnection={pc => {
                           clearUploads();
@@ -2047,11 +2077,10 @@ const KVMControlPage = () => {
               ) : (
                 <div className="flex-1 w-full h-full flex items-center justify-center">
                   <ConnectionIssuePanel
-                    title={t('messages:connectionTimeout.title')}
-                    subtitle={t('messages:connectionTimeout.subtitle')}
-                    items={t('messages:connectionTimeout.items', {
-                      returnObjects: true,
-                    })}
+                    title={t(deviceId ? 'messages:cloudConnection.title' : 'messages:connectionTimeout.title')}
+                    subtitle={deviceId ? t(cloudConnectionError === 403 ? 'messages:cloudConnection.forbidden' : cloudConnectionError === null && !allowWebSocketConnection ? 'messages:cloudConnection.loading' : 'messages:cloudConnection.failed') : t('messages:connectionTimeout.subtitle')}
+                    items={deviceId ? [] : t('messages:connectionTimeout.items', { returnObjects: true })}
+                    actionSlot={deviceId ? cloudConnectionError === null && !allowWebSocketConnection ? <></> : <button onClick={() => navigate('/login', { replace: true })}>{t('messages:cloudConnection.login')}</button> : undefined}
                   />
                 </div>
               )}
@@ -2089,13 +2118,15 @@ const KVMControlPage = () => {
                   <SlidePanel
                     open={true}
                     side="right"
-                    width={visibleSettings ? 'min(700px, 100vw)' : 0}
+                    width={settingsPanelOpen ? 'min(700px, 100vw)' : 0}
                     duration={300}
                     position="inline"
                     contentClassName="h-full shrink-0"
                   >
-                    {visibleSettings && (
+                    {settingsPanelOpen && (
                       <Settings
+                        key={requestedSettingsTab || 'regular'}
+                        initialTab={requestedSettingsTab || 'regular'}
                         className="h-full w-full"
                         rpc={rpc}
                         onNetworkReconnect={reconnectWithGuard}

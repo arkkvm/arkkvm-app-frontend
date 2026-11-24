@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { request } from './request';
+import { request } from '@/api/request';
 
 vi.mock('@/utils/env', () => ({ env: { target: 'device', apiBaseUrl: 'http://device.test/api' } }));
 vi.mock('@/utils/logger', () => ({

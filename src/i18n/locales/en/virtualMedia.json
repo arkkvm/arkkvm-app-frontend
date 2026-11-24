@@ -39,6 +39,8 @@
     "colStatus": "Transfer Status",
     "deleteFile": "Delete file",
     "deleteFileDesc": "Are you sure you want to delete \"{{displayName}}\" from storage? This action cannot be undone.",
+    "deleteFilePrompt": "Are you sure you want to delete this file from storage?",
+    "deleteFileWarning": "This action cannot be undone.",
     "delete": "Delete",
     "cancel": "Cancel",
     "fileDeleted": "File deleted successfully.",

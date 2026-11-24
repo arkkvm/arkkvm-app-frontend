@@ -1,3 +1,4 @@
+import { getRpcErrorMessage } from '@/i18n/errors';
 import { request } from '@/api';
 import type { kvmLocalDevice } from '@/api/types';
 import type { TLSMode, TLSStateRequest } from '@/api/rpc/methods';
@@ -89,18 +90,19 @@ export default function SettingAccessibility() {
     if (!isChannelReady) return;
     void (async () => {
       try {
-        const [cloudState, cloudDeviceId] = await Promise.all([
-          sendAsync({ method: 'getCloudState' }, { resultOnly: true }),
-          sendAsync({ method: 'getDeviceID' }, { resultOnly: true }),
+        const [cloudStateResponse, cloudDeviceIdResponse] = await Promise.all([
+          sendAsync({ method: 'getCloudState' }),
+          sendAsync({ method: 'getDeviceID' }),
         ]);
         await fetchTailscaleState();
 
         if (cancelled) return;
-        if (cloudDeviceId) {
-          setDeviceId(cloudDeviceId);
+        if (cloudDeviceIdResponse.success && cloudDeviceIdResponse.result) {
+          setDeviceId(cloudDeviceIdResponse.result);
         }
 
-        if (cloudState) {
+        if (cloudStateResponse.success && cloudStateResponse.result) {
+          const cloudState = cloudStateResponse.result;
           setAdopted(cloudState.connected);
           setCloudApiUrl(cloudState.url);
           setCloudAppUrl(cloudState.appUrl);
@@ -132,11 +134,12 @@ export default function SettingAccessibility() {
   useEffect(() => {
     if (!isChannelReady) return;
     void (async () => {
-      const tlsState = await sendAsync(
+      const response = await sendAsync(
         { method: 'getTLSState' },
-        { timeout: 10000, resultOnly: true, showUnhandledErrorToast: true }
+        { timeout: 10000, showUnhandledErrorToast: true }
       );
-      if (!tlsState) return;
+      if (!response.success) return;
+      const tlsState = response.result;
       if (!tlsState.mode) {
         setTlsMode('disabled');
       } else {
@@ -177,10 +180,7 @@ export default function SettingAccessibility() {
           { method: 'setTLSState', params: { state: state } },
           { timeout: 10000 }
         );
-        if ('error' in resp) {
-          toast.error(`Failed to update TLS settings: ${resp.error.data || 'Unknown error'}`);
-          return;
-        }
+        if (!resp.success) return;
         showRestartDialog();
         toast.success('TLS settings updated successfully');
       })();
@@ -278,37 +278,38 @@ export default function SettingAccessibility() {
       send({
         method: 'setCloudUrl',
         params: { apiUrl: safeApiOrigin, appUrl: safeAppOrigin },
-        onResponse: resp => {
+        onResponse: async resp => {
           setLoading(false);
           if ('error' in resp) {
-            toast.error(`Failed to update cloud URL: ${resp.error.data || 'Unknown error'}`);
+            toast.error(getRpcErrorMessage(resp.error));
             return;
           }
 
-          const params = new URLSearchParams({
-            deviceId: safeDeviceId,
-            returnTo: `${returnOrigin}/ad-login`,
-            cloudApiUrl: safeApiOrigin,
-            ...(systemVersion ? { systemVersion } : {}),
-            ...(firmwareVersion ? { fw: firmwareVersion } : {}),
-          });
-          window.location.href = `${safeAppOrigin}/login?${params}`;
+          try {
+            setLoading(true);
+            const result = await request.post<{requestId: string}>('/cloud/binding/request', {
+              deviceReturnTo: `${returnOrigin}/ad-login`,
+            }, { timeout: 15000 });
+            if (!result.success || !result.data?.requestId) throw new Error('Binding unavailable');
+            const params = new URLSearchParams({ requestId: result.data.requestId, deviceId: safeDeviceId,
+              ...(systemVersion ? { systemVersion } : {}), ...(firmwareVersion ? { fw: firmwareVersion } : {}) });
+            window.location.href = `${safeAppOrigin}/login?${params}`;
+          } catch { toast.error(t('common:deviceConnect.bindError')); }
+          finally { setLoading(false); }
         },
       });
     },
-    [deviceId, firmwareVersion, systemVersion, send]
+    [deviceId, firmwareVersion, systemVersion, send, t]
   );
   const deregisterDevice = () => {
     setDeregisterLoading(true);
     send({
       method: 'deregisterDevice',
+      onError: () => setDeregisterLoading(false),
       onResponse: resp => {
-        if ('error' in resp) {
-          toast.error(`Failed to deregister device: ${resp.error?.data || 'Unknown error'}`);
-          return;
-        }
-        toast.success('Device deregistered');
         setDeregisterLoading(false);
+        if ('error' in resp) return;
+        toast.success('Device deregistered');
         if (env.target === 'cloud') {
           navigate('/devices/list');
         } else {
@@ -316,7 +317,7 @@ export default function SettingAccessibility() {
             method: 'getCloudState',
             onResponse: resp => {
               if ('error' in resp) {
-                toast.error(`Failed to get cloud state: ${resp.error?.data || 'Unknown error'}`);
+                toast.error(getRpcErrorMessage(resp.error));
                 return;
               }
               setAdopted(resp.result?.connected);
@@ -331,14 +332,15 @@ export default function SettingAccessibility() {
   const fetchTailscaleState = useCallback(async () => {
     start('getTailscaleState');
 
-    const state = await sendAsync(
+    const response = await sendAsync(
       { method: 'getTailscaleState' },
-      { resultOnly: true, showUnhandledErrorToast: true }
+      { showUnhandledErrorToast: true }
     );
 
     stop('getTailscaleState');
 
-    if (!state) return null;
+    if (!response.success) return null;
+    const state = response.result;
 
     const { status } = state;
     const loginServer = state.loginServer || status?.AuthURL;

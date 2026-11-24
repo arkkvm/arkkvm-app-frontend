@@ -12,8 +12,8 @@ function load(file, require = () => { throw new Error('Unexpected import'); }) {
   new Function('exports', 'require', outputText)(exports, require);
   return exports;
 }
-const { getCloudDeviceVersionUrl: resolve } = load('../src/utils/cloudDeviceVersion.ts');
-const href = 'https://app-tst.arkkvm.com/0.2.260708113/device/abc?deviceName=test&returnTo=%2Fdevices%2Flist#settings';
+const { getCloudDeviceVersionUrl: resolve } = load('../../src/utils/cloudDeviceVersion.ts');
+const href = 'https://app-test.example.com/0.2.260708113/device/abc?deviceName=test&returnTo=%2Fdevices%2Flist#settings';
 const result = webVersion => ({ appVersion: '9.9.9-dev', systemVersion: '8.8.8', webVersion });
 
 test('uses device webVersion and preserves origin, device, query and hash', () => {

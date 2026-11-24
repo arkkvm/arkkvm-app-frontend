@@ -5,7 +5,7 @@
  * @Author: zhanglei
  * @Date: 2025-10-27 16:25:25
  * @LastEditors: zhanglei
- * @LastEditTime: 2026-10-10 15:53:00
+ * @LastEditTime: 2026-11-17 15:04:26
  */
 export const meta = {
   auth: false,
@@ -26,12 +26,12 @@ import { AuthLayout, WelcomeBackground } from '@/components';
 import { request } from '@/api';
 import { getIPLocation } from '@/api/ip';
 import { Button } from '@/components/ui/button';
+import { TriangleAlert } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/settings/LanguageSwitcher';
 import type { LoginOption } from '@/components/auth/AuthLayout';
 import { cloudRegions, env } from '@/utils/env';
-import { firmwareSupportsMultiProvider } from '@/utils/firmware';
-import { beginCloudRegistrationContext } from '@/utils/cloudRegistrationContext';
-import { getSafeExternalUrl, normalizeCloudOrigin, normalizeDeviceId } from '@/utils/security';
+import { firmwareVersionAtLeast } from '@/utils/firmware';
+import { getSafeExternalUrl, normalizeCloudOrigin, normalizeDeviceReturnOrigin, normalizeDeviceId } from '@/utils/security';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -82,39 +82,74 @@ function LoginCloudContent() {
     cloudApiUrl = normalizeCloudOrigin(env.loginCloudUrl);
   }
   const deviceId = normalizeDeviceId(sq.get('deviceId'));
-  const pairingFirmware = sq.get('fw');
+  const currentDeviceOrigin = normalizeDeviceReturnOrigin(sq.get('deviceReturnTo') || sq.get('returnTo'))
+    || normalizeDeviceReturnOrigin(document.referrer);
+  const deviceReturnKey = deviceId ? `arkkvm:device-return:${deviceId}` : null;
+  let savedDeviceOrigin: string | null = null;
+  try {
+    if (deviceReturnKey) savedDeviceOrigin = normalizeDeviceReturnOrigin(sessionStorage.getItem(deviceReturnKey));
+  } catch { /* Storage may be unavailable; require a current device address. */ }
+  const deviceOrigin = currentDeviceOrigin || savedDeviceOrigin;
+  useEffect(() => {
+    if (!deviceReturnKey || !currentDeviceOrigin) return;
+    try { sessionStorage.setItem(deviceReturnKey, currentDeviceOrigin); } catch { /* Return remains available for this page. */ }
+  }, [deviceReturnKey, currentDeviceOrigin]);
+  const bindingRequestId = sq.get('requestId') || '';
+  const [bindingStatus, setBindingStatus] = useState('pending');
+  const [checkedBinding, setCheckedBinding] = useState('');
+  const [bindingRetry, setBindingRetry] = useState(0);
+  useEffect(() => {
+    if (!deviceId) return;
+    if (!/^[a-f0-9]{64}$/.test(bindingRequestId)) {
+      setBindingStatus('expired');
+      return;
+    }
+    const controller = new AbortController();
+    setCheckedBinding(bindingRequestId + ':' + deviceId);
+    setBindingStatus('pending');
+    void request.get<{ status: string }>(`/device-bindings/${bindingRequestId}/status`, {
+      signal: controller.signal,
+    }).then(result => {
+      if (controller.signal.aborted) return;
+      setBindingStatus(result.success && result.data?.status === 'ready' ? 'ready' : 'error');
+    }).catch(() => {
+      if (!controller.signal.aborted) setBindingStatus('error');
+    });
+    return () => controller.abort();
+  }, [deviceId, bindingRequestId, bindingRetry]);
   const actionUrl = cloudApiUrl ? `${cloudApiUrl}/oidc/google` : '';
 
   useEffect(() => {
-    if (!deviceId) return;
-    // Older device webapps put their callback directly in returnTo.
-    const legacyReturnOrigin = normalizeCloudOrigin(sq.get('returnTo'));
-    const deviceReturnTo = sq.get('deviceReturnTo') ||
-      (legacyReturnOrigin && legacyReturnOrigin !== window.location.origin
-        ? `${legacyReturnOrigin}/ad-login`
-        : null);
-    if (deviceReturnTo) {
-      beginCloudRegistrationContext({
-        deviceId,
-        deviceReturnTo,
-        firmwareVersion: pairingFirmware,
-        preserveName: sq.get('switchAccount') === '1',
-        systemVersion: sq.get('systemVersion'),
-      });
+    const requestId = sq.get('requestId');
+    if (requestId && /^[a-f0-9]{64}$/.test(requestId)) {
+      sessionStorage.setItem(
+        'arkkvm:binding-request',
+        JSON.stringify({
+          requestId,
+          firmwareVersion: sq.get('fw') || '',
+          systemVersion: sq.get('systemVersion') || '',
+        })
+      );
+    } else if (sq.get('switchAccount') !== '1') {
+      sessionStorage.removeItem('arkkvm:binding-request');
     }
-  }, [deviceId, pairingFirmware, sq]);
+  }, [sq]);
 
   const isRegionalLogin = env.target === 'cloud' && !deviceId && !sq.get('client');
   const previewRegion = env.isDev ? sq.get('previewRegion') : null;
   const isRegionPreview = previewRegion === 'china' || previewRegion === 'global';
-  const currentRegion = cloudRegions.find(
-    region => normalizeCloudOrigin(region.appUrl) === window.location.origin
-  ) ?? (env.isDev ? cloudRegions.find(
-    region => normalizeCloudOrigin(region.apiUrl) === normalizeCloudOrigin(env.loginCloudUrl)
-  ) : undefined);
-  const isChinaCloud = currentRegion?.id === 'china' || cloudRegions.some(
-    region => region.id === 'china' && normalizeCloudOrigin(region.apiUrl) === cloudApiUrl
-  );
+  const currentRegion =
+    cloudRegions.find(region => normalizeCloudOrigin(region.appUrl) === window.location.origin) ??
+    (env.isDev
+      ? cloudRegions.find(
+          region => normalizeCloudOrigin(region.apiUrl) === normalizeCloudOrigin(env.loginCloudUrl)
+        )
+      : undefined);
+  const isChinaCloud =
+    currentRegion?.id === 'china' ||
+    cloudRegions.some(
+      region => region.id === 'china' && normalizeCloudOrigin(region.apiUrl) === cloudApiUrl
+    );
   const [countryCode, setCountryCode] = useState<string | null>(null);
   const [regionDismissed, setRegionDismissed] = useState(false);
   useEffect(() => {
@@ -215,14 +250,9 @@ function LoginCloudContent() {
     };
   }, [isChinaCloud]);
 
-  // Pairing gate (doc 14 §4): only the pairing path (deviceId present) is
-  // gated — a device webapp that appends `fw` ships inside the
-  // de-providerized firmware bundle; legacy webapps send no fw, so their
-  // users must upgrade in China; elsewhere only Google is offered.
-  const multiFirmware = deviceId ? firmwareSupportsMultiProvider(pairingFirmware) : true;
-  const requiresFirmwareUpgrade = isChinaCloud && !multiFirmware;
-  const visibleProviders = (multiFirmware ? (providers ?? []) : ['google'])
-    .filter(provider => !isChinaCloud || provider !== 'google');
+  const visibleProviders = (providers ?? []).filter(
+    provider => !isChinaCloud || provider !== 'google'
+  );
 
   const loginOptions: LoginOption[] | undefined = useMemo(() => {
     if (!cloudApiUrl) return undefined;
@@ -263,6 +293,38 @@ function LoginCloudContent() {
     );
   }
 
+  const systemVersion = sq.get('systemVersion');
+  const legacyBinding = deviceId && !bindingRequestId && (
+    !systemVersion || (/^v?\d+\.\d+\.\d+$/i.test(systemVersion.trim()) &&
+      !firmwareVersionAtLeast(systemVersion, '0.7.26111611'))
+  );
+  if (legacyBinding) return <DeviceUpdateRequired />;
+
+  if (deviceId && (bindingStatus !== 'ready' || checkedBinding !== bindingRequestId + ':' + deviceId)) {
+    return <>
+      <LoginLanguageSelector />
+      <WelcomeBackground
+        className="bg-(--bg-primary) [&_h1]:mt-28 max-sm:min-h-0 max-sm:[&_h1]:mb-3"
+        minHeight="min-h-0 py-6 sm:min-h-screen sm:pt-0 sm:pb-16"
+        title={<span className="relative inline-block">
+          {bindingStatus !== 'pending' && <TriangleAlert aria-hidden="true" className="absolute -top-14 left-1/2 size-9 -translate-x-1/2 text-destructive" strokeWidth={1.8} />}
+          {t(bindingStatus === 'expired' ? 'deviceConnect.bindingExpiredTitle' : 'bindingCheck.title')}
+        </span>}
+        subtitle={t(bindingStatus === 'pending' ? 'bindingCheck.pending' : bindingStatus === 'expired' ? 'deviceConnect.restartBinding' : 'bindingCheck.error')}
+      >
+        {bindingStatus !== 'pending' && <div className="mt-6 w-[360px] max-w-[calc(100vw-40px)] space-y-3 sm:mt-8">
+          {bindingStatus === 'error' && <Button className="w-full" variant="outline" onClick={() => setBindingRetry(value => value + 1)}>{t('bindingCheck.retry')}</Button>}
+          <Button className="w-full" variant="primary"
+            disabled={!deviceOrigin}
+            onClick={() => {
+              if (deviceOrigin) window.location.assign(`${deviceOrigin}/`);
+            }}>
+            {t('deviceUpdateRequired.checkUpdates')}
+          </Button>
+        </div>}
+      </WelcomeBackground>
+    </>;
+  }
 
   return (
     <>
@@ -272,11 +334,10 @@ function LoginCloudContent() {
           lang={regionNoticeLanguage}
           className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-accent px-4 py-3 text-sm text-accent-foreground"
         >
-          <span className="whitespace-pre-line text-center">{t(`cloudRegionNotice.${suggestedRegionId}`, { lng: regionNoticeLanguage })}</span>
-          <a
-            className="font-medium underline underline-offset-4"
-            href={switchUrl.href}
-          >
+          <span className="whitespace-pre-line text-center">
+            {t(`cloudRegionNotice.${suggestedRegionId}`, { lng: regionNoticeLanguage })}
+          </span>
+          <a className="font-medium underline underline-offset-4" href={switchUrl.href}>
             {t('cloudRegionNotice.switch', { lng: regionNoticeLanguage })}
           </a>
           <button
@@ -297,14 +358,60 @@ function LoginCloudContent() {
         leadingIcon={IconGoogleLogo}
         actionUrl={actionUrl}
         loginOptions={loginOptions}
-        unavailableMessage={requiresFirmwareUpgrade
-          ? t('cloudLogin.upgradeFirmware')
-          : isChinaCloud && !optionsPending && visibleProviders.length === 0
+        unavailableMessage={
+          isChinaCloud && !optionsPending && visibleProviders.length === 0
             ? t('cloudLogin.providersUnavailable')
-            : undefined}
-        optionsPending={optionsPending && !requiresFirmwareUpgrade}
+            : undefined
+        }
+        optionsPending={optionsPending}
         skeletonCount={PROVIDERS_SKELETON_COUNT}
       />
+    </>
+  );
+}
+
+export function DeviceUpdateRequired() {
+  const { t } = useTranslation('common');
+  const [params] = useSearchParams();
+  const deviceOrigin = normalizeDeviceReturnOrigin(params.get('deviceReturnTo') || params.get('returnTo'));
+  return (
+    <>
+      <LoginLanguageSelector />
+      <WelcomeBackground
+        title={
+          <span className="relative inline-block">
+            <TriangleAlert
+              aria-hidden="true"
+              className="absolute -top-14 left-1/2 size-9 -translate-x-1/2 text-destructive"
+              strokeWidth={1.8}
+            />
+            {t('deviceUpdateRequired.title')}
+          </span>
+        }
+        subtitle={t('deviceUpdateRequired.requirement', { version: '0.7.26111611' })}
+        className="bg-(--bg-primary) [&_h1]:mt-28 max-sm:min-h-0 max-sm:[&_h1]:mb-3"
+        minHeight="min-h-0 py-6 sm:min-h-screen sm:pt-0 sm:pb-16"
+      >
+        <div className="mt-6 w-[360px] max-w-[calc(100vw-40px)] space-y-6 sm:mt-8">
+          <div className="space-y-3 text-base leading-relaxed text-muted-foreground">
+            <p>{t('deviceUpdateRequired.continue')}</p>
+            <p>{t('deviceUpdateRequired.network')}</p>
+          </div>
+          <Button
+            className="w-full"
+            variant="primary"
+            disabled={!deviceOrigin}
+            onClick={() => {
+              if (deviceOrigin) window.location.assign(`${deviceOrigin}/`);
+            }}
+          >
+            {t('deviceUpdateRequired.checkUpdates')}
+          </Button>
+          {!deviceOrigin && (
+            <p className="text-sm text-muted-foreground">{t('deviceUpdateRequired.openLocal')}</p>
+          )}
+        </div>
+      </WelcomeBackground>
     </>
   );
 }

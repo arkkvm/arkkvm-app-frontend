@@ -31,15 +31,16 @@ export function parseVersions(input: unknown): string | null {
   if (parsed && typeof parsed === 'object' && parsed !== null) {
     const obj = parsed as Record<string, unknown>;
     if (typeof obj.webVersion === 'string') {
-      return obj.webVersion;
+      parsed = obj.webVersion;
+    } else {
+      return 'v-default';
     }
-    // No webVersion field found
-    return 'v-default';
   }
 
-  // If it's a plain string (not JSON), return it as version
+  // Only a numeric three-part web version may become a URL path segment.
   if (typeof parsed === 'string') {
-    return parsed;
+    const version = parsed.trim().replace(/-dev$/, '');
+    return /^\d+\.\d+\.\d+$/.test(version) ? version : 'v-default';
   }
 
   return 'v-default';

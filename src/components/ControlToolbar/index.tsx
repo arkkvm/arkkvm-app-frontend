@@ -443,7 +443,7 @@ export default memo(function ControlToolbar({
 
         {/* Wake on LAN */}
         <Popover
-          modal={false}
+          modal={true}
           open={isWakeOnLanOpen}
           onOpenChange={open => openPopoverExclusive(setIsWakeOnLanOpen, open)}
         >

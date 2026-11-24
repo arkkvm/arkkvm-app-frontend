@@ -20,6 +20,8 @@ export interface RequestConfig extends RequestInit {
 }
 
 export interface ApiResponse<T = unknown> {
+  /** Original HTTP failure body, retained for structured business-error mapping. */
+  error?: unknown
   code: number
   data: T
   message: string
@@ -52,16 +54,18 @@ export const buildRequestHeaders = (config: RequestConfig, isolated = false) => 
     headers.set('Content-Type', 'application/json');
   }
 
-  const token = isolated ? null : localStorage.getItem('token');
+  const token = isolated || env.target === 'cloud' ? null : localStorage.getItem('token');
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const csrfToken = isolated ? null : sessionStorage.getItem('csrfToken');
+  const csrfToken = isolated ? null : env.target === 'cloud'
+    ? localStorage.getItem('cloudCsrfToken')
+    : sessionStorage.getItem('csrfToken');
   if (csrfToken && !headers.has('X-CSRF-Token')) {
     headers.set('X-CSRF-Token', csrfToken);
   }
 
-  return { ...config, ...(isolated ? { credentials: 'omit' as const } : {}), headers };
+  return { ...config, ...(isolated ? { credentials: 'omit' as const } : env.target === 'cloud' ? { credentials: 'include' as const } : {}), headers };
 };
 
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
@@ -81,6 +85,7 @@ function extractCsrfToken(response: Response, context?: CsrfRequestContext): voi
 
   if (csrfToken) {
     if (context) updateCsrfToken(csrfToken, context);
+    else if (env.target === 'cloud') localStorage.setItem('cloudCsrfToken', csrfToken);
     else sessionStorage.setItem('csrfToken', csrfToken);
     logger.debug('CSRF Token saved to sessionStorage');
   } else {
@@ -121,12 +126,14 @@ function handleUnauthorized(_response: Response, errorData: unknown, errorMessag
       success: false,
       data: '' as unknown,
       message: errorMessage,
+      error: errorData,
     };
     logger.debug('[401] on login page, returning failure');
     return result;
   }
 
   localStorage.removeItem('token');
+  localStorage.removeItem('cloudCsrfToken');
   sessionStorage.removeItem('csrfToken');
   const isCloudAccess = env.target === 'cloud';
   logger.debug('Unauthorized access detected, redirecting...', { isCloudAccess });
@@ -164,7 +171,10 @@ async function handleSuccessResponse<T>(response: Response, isolated = false, co
       // A delayed body must never overwrite a newer session or its header.
       if (context) {
         if (!response.headers.get('X-CSRF-Token')) updateCsrfToken(data.csrfToken, context);
-      } else sessionStorage.setItem('csrfToken', data.csrfToken);
+      } else if (env.target === 'cloud') {
+        if (!response.headers.get('X-CSRF-Token')) localStorage.setItem('cloudCsrfToken', data.csrfToken);
+      }
+      else sessionStorage.setItem('csrfToken', data.csrfToken);
       logger.debug('CSRF Token saved from response body');
     }
 
@@ -174,12 +184,16 @@ async function handleSuccessResponse<T>(response: Response, isolated = false, co
         code: data.code,
         success: false,
         data: data.data ?? ('' as unknown as T),
-        message: data.message || 'Business logic failed',
+        message: typeof data.message === 'string' && data.message.trim() ? data.message : 'Business logic failed',
       };
     }
 
     if (data && typeof data === 'object' && 'success' in data && 'code' in data) {
-      return data as ApiResponse<T>;
+      return {
+        ...data,
+        message: typeof data.message === 'string' && data.message.trim()
+          ? data.message : data.success ? 'Success' : 'Business logic failed',
+      } as ApiResponse<T>;
     }
     return {
       code: 200,
@@ -223,6 +237,7 @@ async function handleResponse<T>(response: Response, isolated = false, context?:
       success: false,
       data: '' as unknown as T,
       message: errorMessage,
+      error: errorData,
     };
     logger.debug(`HTTP ${response.status}`);
     return errorResult;
@@ -247,9 +262,10 @@ function safeRequest<T>(promise: Promise<ApiResponse<T>>): Promise<ApiResponse<T
 }
 
 function responseHandler<T>(url: string, headers: Headers, isolated: boolean) {
-  const context = !isolated && env.target === 'device'
+  const context = !isolated
     ? captureCsrfRequest(headers.get('X-CSRF-Token'),
-        /^\/(?:auth\/(?:login-local|logout|password-local|local-password)|device\/setup)(?:[?#]|$)/.test(url))
+        /^\/(?:logout|auth\/(?:login-local|logout|password-local|local-password)|device\/setup)(?:[?#]|$)/.test(url),
+        env.target === 'cloud')
     : undefined;
   return (response: Response) => handleResponse<T>(response, isolated, context);
 }

@@ -17,14 +17,14 @@ export class CloudConfigError extends Error {
   }
 }
 
-const OFFICIAL_APP = /^app(-tst)?\.arkkvm\.(com|cn)$/;
-const OFFICIAL_API = /^api(-tst)?\.arkkvm\.(com|cn)$/;
+const OFFICIAL_APP = /^app(\.arkkvm\.(com|cn)|-test\.example\.(com|cn))$/;
+const OFFICIAL_API = /^api(\.arkkvm\.(com|cn)|-test\.example\.(com|cn))$/;
 
 /** Region destinations are maintained in one bundled mapping. */
 export function deriveCloudRegions(config: CloudRuntimeConfig) {
   const currentApp = new URL(config.appBaseUrl);
   if (!OFFICIAL_APP.test(currentApp.hostname)) return [];
-  const regions = getCloudRegions(currentApp.hostname.startsWith('app-tst.') ? 'test' : 'production');
+  const regions = getCloudRegions(currentApp.hostname.startsWith('app-test.example.') ? 'test' : 'production');
   return regions.map(region => {
     const appUrl = validateOrigin(region.appUrl);
     return {

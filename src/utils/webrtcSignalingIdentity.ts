@@ -21,7 +21,7 @@ export type SignalingIdentity = {
 
 export function createUserSignalingIdentity(
   mode: SignalingMode,
-  clientType: 'user' | 'agent' = 'user',
+  clientType: 'user' | 'agent' = 'user'
 ): SignalingIdentity {
   return { mode, clientType, negotiationEpoch: 0 };
 }
@@ -68,10 +68,7 @@ export class OutboundIceGate {
    * only after this offer's session_id is known; otherwise the candidate is
    * held with the negotiation epoch it was gathered in.
    */
-  push(
-    identity: SignalingIdentity,
-    candidate: RTCIceCandidateInit,
-  ): RTCIceCandidateInit[] {
+  push(identity: SignalingIdentity, candidate: RTCIceCandidateInit): RTCIceCandidateInit[] {
     if (identity.mode !== 'cloud') {
       return [candidate];
     }
@@ -137,7 +134,7 @@ export function parseSessionId(message: {
 export function buildSignalingOutbound(
   identity: SignalingIdentity,
   type: string,
-  data: unknown,
+  data: unknown
 ): Record<string, unknown> {
   const message: Record<string, unknown> = { type, data };
 
@@ -153,10 +150,7 @@ export function buildSignalingOutbound(
     if (identity.cloudClientId) {
       message.client_id = identity.cloudClientId;
     }
-    if (
-      (type === 'new-ice-candidate' || type === 'ice') &&
-      identity.webrtcSessionId
-    ) {
+    if ((type === 'new-ice-candidate' || type === 'ice') && identity.webrtcSessionId) {
       message.session_id = identity.webrtcSessionId;
     }
   }

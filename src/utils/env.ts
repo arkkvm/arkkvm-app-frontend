@@ -105,10 +105,10 @@ const isSecureContext = (() => {
   return isHttps || isLocalhost;
 })();
 
-const apiBaseUrl = isDev
+const apiBaseUrl = isDev && target !== 'cloud'
   ? window.location.origin+'/api'
   : buildProtocolUrl(baseApiUrl, 'http');
-const signalingUrl = isDev
+const signalingUrl = isDev && target !== 'cloud'
   ? `${buildProtocolUrl(window.location.origin, 'ws')}/webrtc/signaling/client`
   : `${buildProtocolUrl(apiBaseUrl, 'ws')}/webrtc/signaling/client`;
 let cloudRuntimeConfig: CloudRuntimeConfig | undefined;

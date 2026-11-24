@@ -142,7 +142,7 @@ To use an exact version, replace the build line above with the following (choose
 ./build.sh --version 0.6.261010263
 ```
 
-For a Cloud-only release, replace it with `./build.sh --target cloud --auto-version` and omit the two Device checks. No API address arguments or `ARKKVM_CLOUD_RUNTIME_ONLY` flag are required. For example, when deployed at `https://app-tst.arkkvm.com`, missing runtime JSON falls back to `https://api-tst.arkkvm.com`; an unknown/self-hosted domain defaults to the current origin when runtime JSON is unavailable; provide valid site-root runtime JSON for a separate API origin. Uploading the ZIP does not itself configure server routing or CSP; after selecting/publishing the release, verify `/login`, its versioned assets, and `/oidc/providers` in the browser.
+For a Cloud-only release, replace it with `./build.sh --target cloud --auto-version` and omit the two Device checks. No API address arguments or `ARKKVM_CLOUD_RUNTIME_ONLY` flag are required. For example, when deployed at `https://app-test.example.com`, missing runtime JSON falls back to `https://api-test.example.com`; an unknown/self-hosted domain defaults to the current origin when runtime JSON is unavailable; provide valid site-root runtime JSON for a separate API origin. Uploading the ZIP does not itself configure server routing or CSP; after selecting/publishing the release, verify `/login`, its versioned assets, and `/oidc/providers` in the browser.
 
 ### Release layout and deployment
 
@@ -180,14 +180,14 @@ Production Cloud loads `/runtime-config.json` at the site root before loading Ap
 
 ```json
 {
-  "apiBaseUrl": "https://api-tst.arkkvm.com",
-  "appBaseUrl": "https://app-tst.arkkvm.com"
+  "apiBaseUrl": "https://api-test.example.com",
+  "appBaseUrl": "https://app-test.example.com"
 }
 ```
 
-Both fields must be HTTP(S) origins without credentials, paths, queries or fragments. Valid JSON takes priority. Missing files, HTTP/network failure, the three-second configuration timeout, or HTML cause a warning and hostname fallback only for `^app(-tst)?\.arkkvm\.(com|cn)$`: replace the initial `app` with `api`, preserving protocol/port; app origin stays current. Invalid JSON or invalid fields stop startup. Unknown domains preserve explicit non-official self-hosted build configuration when available; otherwise API, login and signaling use the current origin (including protocol and port), without adding an /api prefix. Provide runtime JSON when the API uses a separate origin. Business API failures never change the selected address.
+Both fields must be HTTP(S) origins without credentials, paths, queries or fragments. Valid JSON takes priority. Missing files, HTTP/network failure, the three-second configuration timeout, or HTML cause a warning and hostname fallback only for `^app(\.arkkvm\.(com|cn)|-test\.example\.(com|cn))$`: replace the initial `app` with `api`, preserving protocol/port; app origin stays current. Invalid JSON or invalid fields stop startup. Unknown domains preserve explicit non-official self-hosted build configuration when available; otherwise API, login and signaling use the current origin (including protocol and port), without adding an /api prefix. Provide runtime JSON when the API uses a separate origin. Business API failures never change the selected address.
 
-`cloud-regions.json` is the single source of official cloud region defaults for device binding, cloud region navigation, and `run.sh`. It groups `global` and `china` under `production` and `test`; each region explicitly defines `apiUrl` and `appUrl` as HTTP(S) origins without paths, credentials, queries, or fragments. `pro` selects `production`; `test` selects `test`. Test China currently uses the production China endpoints intentionally. Changing this bundled file requires rebuilding.
+`cloud-regions.json` is the single source of official cloud region defaults for device binding, cloud region navigation, and `run.sh`. It groups `global` and `china` under `production` and `test`; each region explicitly defines `apiUrl` and `appUrl` as HTTP(S) origins without paths, credentials, queries, or fragments. `pro` selects `production`; `test` selects `test`, which points at placeholder `*.example` endpoints for local verification. Changing this bundled file requires rebuilding.
 
 Existing build-time endpoint overrides still take priority over these defaults for device binding and development. Production cloud API resolution continues to use `runtime-config.json`, official hostname inference, and the existing self-hosted fallback; the region map does not override the current deployment's runtime API address. Custom device binding URLs remain supported. IP detection requires deployment CSP `connect-src` permission for `https://ipwho.is`. Server headers are not changed by building. Provider lookup uses the shared request timeout and retries once on failure.
 

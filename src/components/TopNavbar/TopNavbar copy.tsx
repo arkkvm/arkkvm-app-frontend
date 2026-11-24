@@ -130,12 +130,13 @@ export default function TopNavbar({
     if (!isChannelReady) return;
     startLoading('reboot');
     setIsPopoverOpen(false);
+    // Reboot may disconnect before replying; preserve the existing reconnect schedule.
     void sendAsync(
       {
         method: 'reboot',
         params: { force: false },
       },
-      { timeout: 1000 }
+      { timeout: 1000, showUnhandledErrorToast: false }
     );
     window.setTimeout(() => {
       onReconnect?.(25);

@@ -1,8 +1,8 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { Button } from './button';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from './dropdown-menu';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ControlLeaseDialog } from '@/components/kvm/ControlLease/ControlLeaseDialog';
 import SessionStatusBar from '@/components/kvm/SessionStatusBar';
 import AuthLayout from '@/components/auth/AuthLayout';

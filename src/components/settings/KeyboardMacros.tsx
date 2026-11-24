@@ -71,15 +71,15 @@ export default function KeyboardMacros({
     setDeviceSetting('keyboardMacros', val => ({ ...val, macros: next }));
     try {
       // Persist to device via RPC
-      await sendAsync(
+      const { success } = await sendAsync(
         {
           method: 'setKeyboardMacros',
           params: { macros: next },
           successMessage: { prefix: 'Keyboard macros saved' },
           errorMessage: { prefix: 'Failed to save keyboard macros' },
-        },
-        { resultOnly: true }
+        }
       );
+      if (!success) logger.warn('Failed to persist keyboard macros');
     } catch (error) {
       // Optionally, we could reload from device on failure
       // For now, just log. The toast is handled in sendAsync options.
@@ -96,11 +96,11 @@ export default function KeyboardMacros({
     if (!isChannelReady) return
     ;(async () => {
       try {
-        const data = await sendAsync(
-          { method: 'getKeyboardMacros' },
-          { resultOnly: true }
+        const response = await sendAsync(
+          { method: 'getKeyboardMacros' }
         );
-        if (cancelled) return;
+        if (cancelled || !response.success) return;
+        const data = response.result;
         // Expecting shape { macros: KeySequence[] } or []
         const next: KeySequence[] = Array.isArray(data?.macros)
           ? (data.macros as KeySequence[])

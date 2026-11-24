@@ -66,30 +66,16 @@ export interface RpcSuccessResult<M extends MethodName> {
 
 export interface SendAsyncOptions {
   timeout?: number
+  /** Defaults to true. Disable for silent requests or a caller-owned error dialog. */
   showUnhandledErrorToast?:
     | boolean
     | ((response: JsonRpcErrorResponse) => string | undefined)
 }
 
 export interface JsonRpcSendAsync {
-  /**
-   * Returns only the result value.
-   */
   <M extends MethodName>(
     call: JsonRpcSend<M>,
-    options: SendAsyncOptions & {
-      resultOnly: true
-    }
-  ): Promise<MethodResultMap[M] | null>
-
-  /**
-   * Returns the full JSON-RPC response.
-   */
-  <M extends MethodName>(
-    call: JsonRpcSend<M>,
-    options?: SendAsyncOptions & {
-      resultOnly?: false
-    }
+    options?: SendAsyncOptions
   ): Promise<RpcSuccessResult<M> | RpcErrorResult>
 }
 

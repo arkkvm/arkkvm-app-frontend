@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getCloudRegions } from './cloudRegions';
+import { getCloudRegions } from '@/utils/cloudRegions';
 
 const endpointKeys = [
   'RSB_API_BASE_URL_CLOUD', 'RSB_APP_BASE_URL_CLOUD',
@@ -20,13 +20,13 @@ afterEach(() => {
 
 it.each(['pro', 'production', 'test'])('device %s exposes both official regions without env addresses', async tier => {
   vi.stubEnv('RSB_TARGET_MODE', tier);
-  const { cloudRegions, findCloudRegion, initializeCloudEnvironment } = await import('./env');
+  const { cloudRegions, findCloudRegion, initializeCloudEnvironment } = await import('@/utils/env');
   await initializeCloudEnvironment();
   expect(cloudRegions.map(region => region.id)).toEqual(['global', 'china']);
   expect(cloudRegions[0]).toEqual({
     id: 'global',
-    apiUrl: tier === 'test' ? 'https://api-tst.arkkvm.com' : 'https://api.arkkvm.com',
-    appUrl: tier === 'test' ? 'https://app-tst.arkkvm.com' : 'https://app.arkkvm.com',
+    apiUrl: tier === 'test' ? 'https://api-test.example.com' : 'https://api.arkkvm.com',
+    appUrl: tier === 'test' ? 'https://app-test.example.com' : 'https://app.arkkvm.com',
   });
   expect(findCloudRegion('https://api.arkkvm.cn', 'https://app.arkkvm.cn')?.id).toBe('china');
   expect(findCloudRegion('https://self-hosted.example.com', 'https://self-hosted.example.com')).toBeUndefined();
@@ -36,7 +36,7 @@ it('keeps endpoint overrides and fills missing fields from official defaults', a
   vi.stubEnv('RSB_TARGET_MODE', 'pro');
   vi.stubEnv('RSB_API_BASE_URL_CLOUD', 'https://custom-api.example.com');
   vi.stubEnv('RSB_APP_BASE_URL_CLOUD_CN', 'https://custom-cn-app.example.com');
-  const { cloudRegions } = await import('./env');
+  const { cloudRegions } = await import('@/utils/env');
   expect(cloudRegions).toEqual([
     { id: 'global', apiUrl: 'https://custom-api.example.com', appUrl: 'https://app.arkkvm.com' },
     { id: 'china', apiUrl: 'https://api.arkkvm.cn', appUrl: 'https://custom-cn-app.example.com' },
@@ -50,12 +50,12 @@ it('returns independent region lists without mutating bundled defaults', () => {
 });
 
 it('uses explicit region API URLs while retaining the current runtime API override', async () => {
-  const { deriveCloudRegions } = await import('./cloudRuntimeConfig');
+  const { deriveCloudRegions } = await import('@/utils/cloudRuntimeConfig');
   expect(deriveCloudRegions({
-    appBaseUrl: 'https://app-tst.arkkvm.com',
+    appBaseUrl: 'https://app-test.example.com',
     apiBaseUrl: 'https://runtime-api.example.com',
   })).toEqual([
-    { id: 'global', apiUrl: 'https://runtime-api.example.com', appUrl: 'https://app-tst.arkkvm.com' },
+    { id: 'global', apiUrl: 'https://runtime-api.example.com', appUrl: 'https://app-test.example.com' },
     { id: 'china', apiUrl: 'https://api.arkkvm.cn', appUrl: 'https://app.arkkvm.cn' },
   ]);
 });

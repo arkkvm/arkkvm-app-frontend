@@ -1,3 +1,4 @@
+import { getRpcErrorMessage } from '@/i18n/errors';
 import { SETTINGS_RPC_METHODS } from '@/api/rpc/methods';
 import { parseUsbDevices, readForwardingSettings, readUsbForwardingSnapshot } from '@/services/deviceSettings';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -11,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { useJsonRpc } from '@/hooks/useJsonRpc';
+import { useJsonRpc, type JsonRpcError } from '@/hooks/useJsonRpc';
 import { useLoadingMap } from '@/hooks/useLoading';
 import {
   type USBConfig,
@@ -35,7 +36,6 @@ import {
 import type { UsbConfigFormRef } from '@/components/settings/Device/UsbConfigForm';
 import { getUsbMouseOption } from '../UsbMouseModeSync';
 import { useAppStore } from '@/stores';
-import type { JsonRpcErrorResponse } from '@/api/rpc/types';
 
 type JsonRpcCall = {
   method: string;
@@ -45,7 +45,7 @@ type JsonRpcCall = {
 type SendAsync = (
   call: JsonRpcCall,
   opts?: Record<string, unknown>
-) => Promise<{ success: boolean; result?: unknown; error?: { message?: string; data?: string } }>;
+) => Promise<{ success: boolean; result?: unknown; error?: JsonRpcError }>;
 
 type LoadingController = {
   start: (key: string) => void;
@@ -233,11 +233,6 @@ function generateSerialNumber() {
   return [generateNumber(1, 9), generateHex(7, 7), 0, 1].join('&');
 }
 
-function getErrorMessage(error: unknown, fallback = 'Unknown error') {
-  const e = error as Record<string, unknown> | null | undefined;
-  return e?.data || e?.message || fallback;
-}
-
 type UsbConfigFieldErrors = Partial<Record<keyof USBConfig, string>>;
 
 function validateUsbConfig(config: USBConfig): UsbConfigFieldErrors {
@@ -334,10 +329,39 @@ function useDeviceApi(ctx: DeviceApiContext) {
 
   return useMemo(() => {
     const raw = {
-      getGuiSettings: () => send({ method: 'getGuiSettings' }, { resultOnly: true }),
-      getUsbConfig: () => send({ method: 'getUsbConfig' }, { resultOnly: true }),
-      getUsbDevices: () => send({ method: 'getUsbDevices' }, { timeout: 10000, resultOnly: true }),
-      getFileTransfer: () => send({ method: 'getFileTransfer' }, { resultOnly: true }),
+      getGuiSettings: async () => {
+        const response = await send({ method: 'getGuiSettings' });
+        return response.success ? response.result : null;
+      },
+      getUsbConfig: async () => {
+        const response = await send({ method: 'getUsbConfig' });
+        if (!response.success) return null;
+        const config = response.result;
+        if (!config || typeof config !== 'object') return null;
+        if (
+          !('vendor_id' in config) || typeof config.vendor_id !== 'string' ||
+          !('product_id' in config) || typeof config.product_id !== 'string' ||
+          !('serial_number' in config) || typeof config.serial_number !== 'string' ||
+          !('manufacturer' in config) || typeof config.manufacturer !== 'string' ||
+          !('product' in config) || typeof config.product !== 'string'
+        ) return null;
+        return {
+          ...config,
+          vendor_id: config.vendor_id,
+          product_id: config.product_id,
+          serial_number: config.serial_number,
+          manufacturer: config.manufacturer,
+          product: config.product,
+        };
+      },
+      getUsbDevices: async () => {
+        const response = await send({ method: 'getUsbDevices' }, { timeout: 10000 });
+        return response.success ? response.result : null;
+      },
+      getFileTransfer: async () => {
+        const response = await send({ method: 'getFileTransfer' });
+        return response.success ? response.result : null;
+      },
       setBacklightSettings: (params: BacklightState) =>
         send({ method: 'setBacklightSettings', params }, { showUnhandledErrorToast: true }),
       setDisplayRotation: (rotation: string) =>
@@ -421,7 +445,7 @@ function useDeviceApi(ctx: DeviceApiContext) {
 
           return result;
         } catch (e: unknown) {
-          showError(`USB query failed: ${getErrorMessage(e)}`);
+          showError(`USB query failed: ${getRpcErrorMessage(e)}`);
           return null;
         }
       },
@@ -451,7 +475,7 @@ function useDeviceApi(ctx: DeviceApiContext) {
 
           return result;
         } catch (e: unknown) {
-          showError(`Get USB config failed: ${getErrorMessage(e)}`);
+          showError(`Get USB config failed: ${getRpcErrorMessage(e)}`);
           return null;
         }
       },
@@ -475,10 +499,7 @@ function useDeviceApi(ctx: DeviceApiContext) {
           const nextConfig = { ...resolveUsbConfig(config, activeDeviceId), force_full_speed: speed.result };
           const resp = await raw.setUsbConfig(nextConfig);
 
-          if (!resp.success) {
-            showError(`Failed to update USB config: ${getErrorMessage(resp.error)}`);
-            return;
-          }
+          if (!resp.success) return;
 
           setUsbConfigState(nextConfig);
           setDeviceSetting('usbConfig', nextConfig);
@@ -491,10 +512,7 @@ function useDeviceApi(ctx: DeviceApiContext) {
 
         return runWithLoading('setFileTransfer', async () => {
           const resp = await raw.setFileTransfer(enabled);
-          if ('error' in resp) {
-            showError('Failed to update file transfer');
-            return { success: false };
-          }
+          if (!resp.success) return { success: false };
 
           setDeviceSetting('fileTransfer', enabled);
           return { success: true };
@@ -703,9 +721,18 @@ export default function SettingDevice() {
 
         setNestedDeviceSetting(prev => ({
           ...prev,
-          backlightSettings: guiSettings,
-          ...guiSettings,
-          fileTransfer: fileTransferRes,
+          ...(guiSettings && typeof guiSettings === 'object' ? guiSettings : {}),
+          ...(guiSettings && typeof guiSettings === 'object' &&
+            'max_brightness' in guiSettings && typeof guiSettings.max_brightness === 'number' &&
+            'dim_after' in guiSettings && typeof guiSettings.dim_after === 'number' &&
+            'off_after' in guiSettings && typeof guiSettings.off_after === 'number'
+            ? { backlightSettings: {
+                max_brightness: guiSettings.max_brightness,
+                dim_after: guiSettings.dim_after,
+                off_after: guiSettings.off_after,
+              } }
+            : {}),
+          ...(typeof fileTransferRes === 'boolean' ? { fileTransfer: fileTransferRes } : {}),
         }));
       } catch {
         // Keep the page usable even if one initialization request fails.

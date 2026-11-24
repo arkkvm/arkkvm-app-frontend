@@ -21,7 +21,7 @@ function response(body, token, status = 200) {
 }
 
 it('stores the login header before the next request and does not replace it with a different body token', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   const fetch = vi.fn().mockResolvedValueOnce(response({ csrfToken: 'body-token' }, 'header-token'))
     .mockResolvedValueOnce(response({ deviceId: 'device' }));
   vi.stubGlobal('fetch', fetch);
@@ -31,7 +31,7 @@ it('stores the login header before the next request and does not replace it with
 });
 
 it('an old delayed response body cannot overwrite a newly logged-in session', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   sessionStorage.setItem('csrfToken', 'old-token');
   let finishBody;
   const old = response({});
@@ -46,7 +46,7 @@ it('an old delayed response body cannot overwrite a newly logged-in session', as
 });
 
 it('a late 401 from before login cannot clear or redirect the new session', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   sessionStorage.setItem('csrfToken', 'old-token');
   let finish;
   vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
@@ -60,7 +60,7 @@ it('a late 401 from before login cannot clear or redirect the new session', asyn
 });
 
 it('a current 401 still clears the session and redirects', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   sessionStorage.setItem('csrfToken', 'current-token');
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({}, undefined, 401)));
   await request.get('/device');
@@ -69,7 +69,7 @@ it('a current 401 still clears the session and redirects', async () => {
 });
 
 it('isolated APIs cannot write local CSRF or navigate the device page', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   sessionStorage.setItem('csrfToken', 'device-token');
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ csrfToken: 'remote-token' }, 'remote-token')));
   await request.post('/login', undefined, { baseURL: 'https://cloud.test' });
@@ -77,14 +77,14 @@ it('isolated APIs cannot write local CSRF or navigate the device page', async ()
 });
 
 it('body-only local CSRF remains supported', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ csrfToken: 'body-only' })));
   await request.post('/auth/login-local', { password: 'test' });
   expect(sessionStorage.getItem('csrfToken')).toBe('body-only');
 });
 
 it('the latest login response installs its CSRF even if another writer changed storage while it was pending', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   sessionStorage.setItem('csrfToken', 'old-token');
   let finish;
   vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })));
@@ -96,7 +96,7 @@ it('the latest login response installs its CSRF even if another writer changed s
 });
 
 it('a superseded login response cannot roll back the latest CSRF', async () => {
-  const { request } = await import('../src/api/request');
+  const { request } = await import('@/api/request');
   let finish;
   vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce(response({ csrfToken: 'new-token' }, 'new-token')));

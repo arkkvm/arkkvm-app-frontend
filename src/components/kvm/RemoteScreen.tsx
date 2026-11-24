@@ -70,6 +70,7 @@ interface RemoteScreenProps extends React.HTMLAttributes<HTMLDivElement> {
   onPeerConnection?: (pc: RTCPeerConnection) => void
   onDataChannels?: (channels: DataChannels) => void
   onPeerConnectionStateChange?: (state: RTCPeerConnectionState) => void
+  onConnectionLost?: (type: 'websocket' | 'webrtc', reason?: string) => void
   onViewerStatusChange?: (status: ViewerStatus) => void
   onVideoSizeChange?: (size: { width: number; height: number }) => void
 }
@@ -96,7 +97,7 @@ const HDMI_ERROR_STATES: readonly HdmiErrorState[] = [
 
 const DISCONNECTED_WEBRTC_STATES = ['disconnected', 'failed', 'closed'] as const;
 
-const DOT_CURSOR_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='4' fill='rgba(59, 130, 246, 0.8)' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E";
+const DOT_CURSOR_IMAGE = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\'%3E%3Ccircle cx=\'6\' cy=\'6\' r=\'4\' fill=\'rgba(59, 130, 246, 0.8)\' stroke=\'white\' stroke-width=\'1.5\'/%3E%3C/svg%3E';
 const DOT_CURSOR_SVG = `url("${DOT_CURSOR_IMAGE}") 6 6, auto`;
 
 // ============================================================================
@@ -146,6 +147,7 @@ export const RemoteScreen = forwardRef<RemoteScreenHandle, RemoteScreenProps>(
       ocrEnabled = false,
       onPeerConnectionStateChange,
       onViewerStatusChange,
+      onConnectionLost,
       onPeerConnection,
       onDataChannels,
       onVideoSizeChange,
@@ -257,6 +259,7 @@ export const RemoteScreen = forwardRef<RemoteScreenHandle, RemoteScreenProps>(
       onPeerConnection,
       onDataChannels,
       onPeerConnectionStateChange,
+      onConnectionLost,
     });
 
     useEffect(() => {

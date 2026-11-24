@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../src/components/Upload/useUpload.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../src/components/Upload/useUpload.tsx', import.meta.url), 'utf8');
 const start = source.indexOf('  const handleUploadHttp = useCallback(');
 const end = source.indexOf('\n  // ── WebRTC Upload Handler', start);
 const body = ts.transpileModule(source.slice(start, end) + '\nreturn handleUploadHttp;', {

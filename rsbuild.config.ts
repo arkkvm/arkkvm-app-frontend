@@ -256,7 +256,9 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: PORT,
-      open: true,
+      open: BUILD_TARGET === 'cloud' && process.env.APP_DOMAIN
+        ? `${normalizeUrl(process.env.APP_DOMAIN)}/login`
+        : true,
       host: '0.0.0.0',
       proxy: createProxyConfig(DEVICE_API_URL),
     },

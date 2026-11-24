@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ConnectDevice from './ConnectDevice';
+import ConnectDevice from '@/components/auth/ConnectDevice';
 import i18n from '@/i18n';
 
 vi.mock('@/components', () => ({

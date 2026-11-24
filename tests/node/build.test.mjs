@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 function fixture(t) {
   const root = mkdtempSync(path.join(tmpdir(), 'arkkvm-build-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

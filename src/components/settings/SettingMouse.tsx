@@ -87,21 +87,18 @@ export default function SettingMouse() {
     void (async () => {
       try {
         const [js, jc] = await Promise.all([
-          sendAsync({ method: 'getJigglerState' }, { resultOnly: true }).catch(
-            e => e
-          ),
-          sendAsync({ method: 'getJigglerConfig' }, { resultOnly: true }).catch(
-            e => e
-          ),
+          sendAsync({ method: 'getJigglerState' }),
+          sendAsync({ method: 'getJigglerConfig' }),
         ]);
+        if (cancelled || !js.success || !jc.success) return;
         setNestedDeviceSetting(prev => {
           return {
             ...(prev || {}),
-            jiggler: js,
+            jiggler: js.result,
           };
         });
-        if (js) {
-          const inactivityLimitSeconds = jc?.inactivity_limit_seconds;
+        if (js.result) {
+          const inactivityLimitSeconds = jc.result?.inactivity_limit_seconds;
           const findIndex = jigglerOptions.findIndex(
             o => o.config?.inactivity_limit_seconds === inactivityLimitSeconds
           );
@@ -124,11 +121,12 @@ export default function SettingMouse() {
       jigglerConfig?: JigglerConfig | null,
       newSelectedJiggleValue?: JigglerValues
     ) => {
-      setJiggler(val);
-      await sendAsync({
+      const { success } = await sendAsync({
         method: 'setJigglerState',
         params: { enabled: val },
-      }).catch(e => e);
+      });
+      if (!success) return;
+      setJiggler(val);
 
       if (!val) {
         setSelectedJiggleValue('disabled');
@@ -137,7 +135,8 @@ export default function SettingMouse() {
         send({
           method: 'setJigglerConfig',
           params: jigglerConfig,
-          onResponse: () => {
+          onResponse: resp => {
+            if ('error' in resp) return;
             setSelectedJiggleValue(newSelectedJiggleValue ?? null);
           },
         });

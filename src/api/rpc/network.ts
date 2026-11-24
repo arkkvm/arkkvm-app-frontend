@@ -1,3 +1,10 @@
+export interface WakeOnLanDevice {
+  name: string;
+  macAddress: string;
+  broadcastAddress?: string;
+  port?: number;
+}
+
 export type VlanIPv4Mode = 'disabled' | 'static' | 'dhcp' | 'unknown'
 
 export type VlanIPv6Mode =

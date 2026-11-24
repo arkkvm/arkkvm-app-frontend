@@ -364,7 +364,7 @@ export default function FileManagerView(props: FileManagerViewProps) {
           rowKey="id"
           loading={isLoading('ftListFile')}
           rowHover={true}
-          className="mt-[var(--spacing-base)] min-h-0 flex-1 text-sm [&_table]:w-full [&_table]:table-fixed"
+          className="mt-[var(--spacing-base)] min-h-0 flex-1 w-full table-fixed text-sm"
           scroll={{ y: 'calc(100vh - 450px)', x: 'max-content' }}
           emptyProps={(() => {
             switch (fileTransferState) {

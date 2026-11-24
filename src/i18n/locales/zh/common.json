@@ -1,4 +1,14 @@
 {
+  "bindingCheck": {
+    "title": "检查绑定申请",
+    "pending": "正在检查设备绑定申请，请稍候。",
+    "error": "无法确认绑定申请是否有效，请重试；申请可能已过期，需返回设备重新发起绑定。",
+    "retry": "重试"
+  },
+  "adLoginError": {
+    "description": "暂时无法完成与 ArkKVM 云服务的连接，请重试。",
+    "pairingHint": "如果你正在绑定设备，请打开设备本地页面，重新发起云端连接。复制的链接可能已失效。"
+  },
   "accountDisplay": {
     "providerUser": "{{provider}} 用户",
     "user": "ArkKVM 用户"
@@ -79,8 +89,15 @@
     "action": "使用 Google 继续",
     "encryptedHint": "端到端加密。",
     "actionProvider": "使用 {{provider}} 继续",
-    "upgradeFirmware": "请先升级设备固件，再绑定到 ArkKVM中国云服务。",
     "providersUnavailable": "暂时无法获取登录方式，请稍后重试。"
+  },
+  "deviceUpdateRequired": {
+      "title": "需要更新",
+      "requirement": "出于安全考虑，访问云服务需要 ArkKVM OS {{version}} 或更高版本。",
+      "continue": "请更新设备后继续。",
+      "network": "如果无法更新，请检查 ArkKVM 的网络连接。",
+      "checkUpdates": "返回 ArkKVM",
+      "openLocal": "请打开设备的本地页面检查更新。"
   },
   "cloudConfig": {
     "error": "云端配置错误。请检查 /runtime-config.json 中的 apiBaseUrl、appBaseUrl 或自部署配置，然后重新加载。"
@@ -113,6 +130,8 @@
   "login.logout": "退出登录",
   "deviceCard.status.online": "在线",
   "deviceCard.status.offline": "离线",
+  "deviceCard.previewUnavailable": "暂无预览",
+  "deviceCard.lastSnapshot": "上次捕获的画面",
   "deviceCard.connectToKvm": "连接到 KVM",
   "deviceCard.actions.rename": "修改设备名称",
   "deviceCard.actions.unbind": "从云端移除",
@@ -311,6 +330,26 @@
     }
   },
   "wol": {
+    "toastLoadFailed": "无法读取已保存的网络唤醒设备，请重新打开面板后重试。",
+    "advancedSettings": "高级设置",
+    "broadcastAddress": "广播地址",
+    "udpPort": "UDP 端口",
+    "calculate": "计算",
+    "directedBroadcastHint": "跨子网使用网络唤醒，需要路由器或三层交换机允许定向广播。",
+    "calculatorTitle": "计算广播地址",
+    "calculatorDescription": "输入目标设备的 IPv4 地址和子网掩码，以计算广播地址。",
+    "ipv4Address": "IPv4 地址",
+    "ipv4Netmask": "IPv4 子网掩码",
+    "cancel": "取消",
+    "apply": "应用",
+    "errorIPv4Required": "请输入 IPv4 地址。",
+    "errorIPv4Invalid": "请输入有效的 IPv4 地址。",
+    "errorNetmaskRequired": "请输入 IPv4 子网掩码。",
+    "errorNetmaskInvalid": "请输入有效且连续的 IPv4 子网掩码。",
+    "errorPortInvalid": "请输入 1～65535 之间的整数。",
+    "toastSaveFailed": "保存网络唤醒设备失败。",
+    "toastVerifyFailed": "保存请求已成功，但无法核实保存结果。请刷新设备列表后再重试。",
+    "toastSettingsNotSaved": "设备未保留请求的设置。请刷新列表，并确认固件支持网络唤醒高级设置。",
     "title": "网络唤醒",
     "subtitle": "发送 Magic Packet 唤醒远程设备。",
     "addDeviceButton": "+ 添加新设备",
@@ -397,6 +436,9 @@
     "en": "English"
   },
   "deviceConnect": {
+    "bindingExpiredTitle": "绑定申请已失效",
+    "restartBinding": "本次绑定无法继续，请返回设备页面，重新点击“连接云端”。",
+    "returnToDevice": "返回设备",
     "redirectingDashboard": "稍后将自动前往云端控制台，你也可以立即进入。",
     "saveName": "保存设备名称",
     "nameSaved": "设备名称已保存。",

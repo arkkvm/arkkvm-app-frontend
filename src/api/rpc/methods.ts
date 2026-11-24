@@ -1,5 +1,5 @@
 import type { ControlState } from './control';
-import type { GetVlanSettingsResponse } from './network';
+import type { GetVlanSettingsResponse, WakeOnLanDevice } from './network';
 import type {
   AddVirtualMediaItemParams,
   RemoveVirtualMediaItemParams,
@@ -182,7 +182,7 @@ export interface MethodParamsMap {
   deleteStorageFile: { filename: string };
   startStorageFileUpload: { filename: string; size: number };
   getWakeOnLanDevices: void;
-  setWakeOnLanDevices: { params: Record<string, unknown> };
+  setWakeOnLanDevices: { params: { devices: WakeOnLanDevice[] } };
   resetConfig: void;
   facrotyReset: void;
   setDisplayRotation: { params: Record<string, unknown> };
@@ -222,6 +222,7 @@ export interface MethodParamsMap {
 }
 export type MethodName = keyof MethodParamsMap;
 export interface MethodResultMap extends Record<MethodName, unknown> {
+  getWakeOnLanDevices: WakeOnLanDevice[];
   getMcpEnabled: boolean;
   setMcpEnabled: null;
   setSshForwarding: null;

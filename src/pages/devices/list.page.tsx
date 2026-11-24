@@ -9,7 +9,6 @@
  */
 import { createLogger } from '@/utils/logger';
 import { request } from '@/api';
-import type { kvmIceConfigResponse } from '@/api/types';
 import { IconCloud } from '@/assets/icons';
 import { AspectRatioContainer } from '@/components';
 import DeviceCard from '@/components/DeviceCard';
@@ -19,9 +18,8 @@ import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import type { PageMeta } from '@/types/page-meta';
-import { env } from '@/utils/env';
 import { parseVersions } from '@/utils/parse';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useInterval } from 'usehooks-ts';
@@ -53,24 +51,11 @@ export default function DeviceList() {
     }
   });
   const [topbarShowLoggedIn] = useState(true);
-  const [iceServers, setIceServers] = useState<RTCIceServer[] | null>(null);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renameDeviceId, setRenameDeviceId] = useState('');
   const [renameValue, setRenameValue] = useState('');
   const [renameSubmitting, setRenameSubmitting] = useState(false);
   let [delay, setDelay] = useState(0);
-
-  useEffect(() => {
-    request.post<kvmIceConfigResponse>('/webrtc/ice_config', {}, {}).then(({ data: iceResp }) => {
-      if (iceResp?.iceServers) {
-        setIceServers(
-          Array.isArray(iceResp.iceServers) ? iceResp.iceServers : [iceResp.iceServers]
-        );
-      }
-    }).catch(() => {});
-  }, []);
-
-  const rtcConfig = useMemo(() => ({ iceServers: iceServers ?? [] }), [iceServers]);
 
   const fetchDeviceList = useCallback(async () => {
     try {
@@ -247,10 +232,6 @@ export default function DeviceList() {
               {deviceList.map(({ name, id, online, cloudVersion }, i) => {
                 // Parse version data and extract webVersion
                 const webVersion =  parseVersions(cloudVersion);
-                const token = localStorage.getItem('token');
-                const previewServerUrl = online && token
-                  ? `${env.signalingUrl}?id=${id}&token=${token}`
-                  : undefined;
 
                 return (
                   <DeviceCard
@@ -259,8 +240,6 @@ export default function DeviceList() {
                     deviceName={name}
                     online={online}
                     cloudVersion={webVersion}
-                    serverUrl={previewServerUrl}
-                    rtcConfig={rtcConfig}
                     onRename={handleRenameDevice}
                     onUnbind={handleUnbindDevice}
                   />

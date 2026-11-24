@@ -1,3 +1,5 @@
+import { getRpcErrorMessage } from '@/i18n/errors';
+import { buildSignalingConnection } from '@/utils/webrtcSignalingAuth';
 import { env } from '@/utils';
 import { createLogger } from '@/utils/logger';
 import {
@@ -320,12 +322,12 @@ export const useDesktopRtc = ({
   });
   const [viewerStatus, setViewerStatus] = useState<ViewerStatus>('initializing');
 
-  const signalingUrl = useMemo(() => {
-    if (!serverUrl) return serverUrl;
-    const url = new URL(serverUrl, window.location.href);
-    url.searchParams.set('clientType', clientType ?? 'user');
-    return url.toString();
-  }, [serverUrl, clientType]);
+  const cookieAuth = env.target === 'cloud';
+  const signalingConnection = useMemo(
+    () => buildSignalingConnection(serverUrl, clientType ?? 'user', cookieAuth),
+    [serverUrl, clientType, cookieAuth]
+  );
+  const signalingUrl = signalingConnection.url;
 
   const [connectionStatusMessage, setConnectionStatusMessage] = useState<string>(''); // Connection status message (user-facing text handled below)
   const updateViewerStatus = useCallback((status: ViewerStatus, syncMessage: boolean = true) => {
@@ -625,7 +627,7 @@ export const useDesktopRtc = ({
     lastMessage: _lastMessage,
     readyState: _readyState,
     getWebSocket,
-  } = useWebSocket(signalingUrl, {
+  } = useWebSocket(signalingUrl ? signalingConnection.getUrl : null, {
     heartbeat: true,
     retryOnError: true,
     // WebSocket reconnection also uses externally passed parameters
@@ -642,6 +644,12 @@ export const useDesktopRtc = ({
       setConnectionStatusMessage(ConnectionStatusText.wsWaitingDeviceInfo);
     },
     onClose: (event: CloseEvent) => {
+      if (cookieAuth && [4401, 4403, 4409].includes(event.code)) {
+        manualCloseRef.current = true;
+        stopWebRTCReconnectionAndCleanup();
+        _onConnectionLost?.('websocket', event.code === 4409 ? 'session-replaced' : event.code === 4403 ? 'authorization-forbidden' : 'authorization-revoked');
+        return;
+      }
       // code 1006 = abnormal closure (handshake failed, TLS error, network down, ...)
       const isAbnormal = event?.code === 1006;
       // Keep this at info level during auto-reconnect; surface as error only
@@ -682,7 +690,7 @@ export const useDesktopRtc = ({
 
       if (type === 'error') {
         const code = data?.code ?? '';
-        const errorMessage = data?.message ?? 'Unknown signaling error';
+        const errorMessage = getRpcErrorMessage({ code: -32000, message: data?.message });
         logWarn('[WS] signaling error: %s — %s', code, errorMessage);
         if (code === 'agentSlotOccupied') {
           manualCloseRef.current = true;
@@ -974,37 +982,26 @@ export const useDesktopRtc = ({
       try {
         if (viewOnly) {
           // View-only: only receive video (and optionally audio), no send channels or data channels needed
-          const vTrans = pc.addTransceiver('video', { direction: 'recvonly' });
+          const vTrans = pc.addTransceiver('video', { direction: 'recvonly' }) as RTCRtpTransceiverWithCodecPrefs;
 
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const caps = (RTCRtpReceiver as any).getCapabilities?.('video');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const codecs: any[] | undefined = caps?.codecs;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          if (Array.isArray(codecs) && (vTrans as any).setCodecPreferences) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const h264 = codecs.filter((c: any) => /H264/i.test(c.mimeType));
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const others = codecs.filter((c: any) => !/H264/i.test(c.mimeType));
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const caps = (RTCRtpReceiver as RTCRtpReceiverWithCapabilities).getCapabilities?.('video');
+          const codecs = caps?.codecs;
+          if (Array.isArray(codecs) && vTrans.setCodecPreferences) {
+            const h264 = codecs.filter((c) => /H264/i.test(c.mimeType));
+            const others = codecs.filter((c) => !/H264/i.test(c.mimeType));
             try {
-              (vTrans as any).setCodecPreferences(h264.concat(others));
+              vTrans.setCodecPreferences(h264.concat(others));
             } catch {}
           }
 
           if (captureAudio) {
-            const aTrans = pc.addTransceiver('audio', { direction: 'recvonly' });
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const acaps = (RTCRtpReceiver as any).getCapabilities?.('audio');
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if (acaps?.codecs && (aTrans as any)?.setCodecPreferences) {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const pcma = acaps.codecs.filter((c: any) => /PCMA/i.test(c.mimeType));
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const rest = acaps.codecs.filter((c: any) => !/PCMA/i.test(c.mimeType));
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const aTrans = pc.addTransceiver('audio', { direction: 'recvonly' }) as RTCRtpTransceiverWithCodecPrefs;
+            const acaps = (RTCRtpReceiver as RTCRtpReceiverWithCapabilities).getCapabilities?.('audio');
+            if (acaps?.codecs && aTrans?.setCodecPreferences) {
+              const pcma = acaps.codecs.filter((c) => /PCMA/i.test(c.mimeType));
+              const rest = acaps.codecs.filter((c) => !/PCMA/i.test(c.mimeType));
               try {
-                (aTrans as any).setCodecPreferences([...pcma, ...rest]);
+                aTrans.setCodecPreferences([...pcma, ...rest]);
               } catch {}
             }
           }

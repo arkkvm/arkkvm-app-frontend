@@ -1,7 +1,7 @@
 declare global {
   interface Window {
     __eruda_loading?: boolean
-    eruda?: { init: () => void; show: () => void }
+    eruda?: { init: (options: { tool: string[] }) => void; show: () => void }
   }
 }
 
@@ -28,9 +28,9 @@ export function initMobileDebug() {
   script.async = true;
   script.onload = () => {
     try {
-      window.eruda?.init();
+      // Do not collect request headers/bodies, cookies, storage, or DOM form values.
+      window.eruda?.init({ tool: ['console'] });
       window.eruda?.show();
-      console.log('[mobileDebug] Eruda initialized');
     } catch (e) {
       console.warn('[mobileDebug] Eruda init failed', e);
     }

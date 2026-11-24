@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../src/hooks/useInputChannel.ts', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../src/hooks/useInputChannel.ts', import.meta.url), 'utf8');
 const ast = ts.createSourceFile('hook.ts', source, ts.ScriptTarget.Latest, true);
 const withoutImports = ast.statements.filter(node => !ts.isImportDeclaration(node))
   .map(node => node.getText(ast)).join('\n');
@@ -61,7 +61,7 @@ test('mouse routing and buffer protection remain unchanged', () => {
   assert.equal(reliable.sent.length, 0);
 });
 
-const page = readFileSync(new URL('../src/pages/devices/index.page.tsx', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../../src/pages/devices/index.page.tsx', import.meta.url), 'utf8');
 const start = page.indexOf('    const handleKeyDown = (event: KeyboardEvent) => {');
 const end = page.indexOf('      const modifiersForReport =', start);
 const keydown = ts.transpileModule(page.slice(start, end) + '\nreturn true; }; return handleKeyDown;', {

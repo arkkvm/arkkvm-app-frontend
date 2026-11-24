@@ -1,4 +1,10 @@
 {
+  "bindingCheck": {
+    "title": "Checking binding request",
+    "pending": "Checking your device binding request. Please wait.",
+    "error": "Unable to verify this binding request. Retry, or return to your device to start a new request if it has expired.",
+    "retry": "Retry"
+  },
   "accountDisplay": {
     "providerUser": "{{provider}} user",
     "user": "ArkKVM user"
@@ -92,8 +98,15 @@
     "action": "Continue with Google",
     "encryptedHint": "End-to-end encrypted.",
     "actionProvider": "Continue with {{provider}}",
-    "upgradeFirmware": "Upgrade your device firmware before connecting it to ArkKVM Cloud China.",
     "providersUnavailable": "Sign-in options are unavailable. Please try again later."
+  },
+  "deviceUpdateRequired": {
+      "title": "Update Required",
+      "requirement": "For security reasons, ArkKVM OS {{version}} or later is required for cloud access.",
+      "continue": "Please update your device to continue.",
+      "network": "If you're unable to update, check your ArkKVM's internet connection.",
+      "checkUpdates": "Back to ArkKVM",
+      "openLocal": "Open your device’s local page to check for updates."
   },
   "cloudConfig": {
     "error": "Cloud configuration error. Check apiBaseUrl and appBaseUrl in /runtime-config.json or the self-hosted deployment configuration, then reload."
@@ -123,14 +136,15 @@
     "deniedDescription": "No permissions were granted to the local MCP tool. You can safely close this page."
   },
   "adLoginError": {
-    "title": "Connection Failed",
-    "description": "Unable to connect to ArkKVM Cloud. Please try again later.",
-    "backButton": "Back to Home"
+    "description": "We couldn’t complete the connection to ArkKVM Cloud. Please try again.",
+    "pairingHint": "If you’re connecting a device, open its local page and start cloud connection again. A copied link may no longer be valid."
   },
   "login.logoutRevocationFailed": "You are signed out locally. Server session revocation could not be confirmed. Other remote sessions may still be active.",
   "login.logout": "Log Out",
   "deviceCard.status.online": "Online",
   "deviceCard.status.offline": "Offline",
+  "deviceCard.previewUnavailable": "No preview yet",
+  "deviceCard.lastSnapshot": "Last captured image",
   "deviceCard.connectToKvm": "Connect to KVM",
   "deviceCard.actions.rename": "Rename Device",
   "deviceCard.actions.unbind": "Remove from Cloud",
@@ -317,6 +331,27 @@
     }
   },
   "wol": {
+    "toastLoadFailed": "Unable to load saved Wake on LAN devices. Reopen the panel to retry.",
+    "advancedSettings": "Advanced Settings",
+    "broadcastAddress": "Broadcast Address",
+    "udpPort": "UDP Port",
+    "calculate": "Calculate",
+    "directedBroadcastHint": "Wake-on-LAN across subnets requires your router or Layer 3 switch to allow directed broadcasts.",
+    "calculatorTitle": "Calculate Broadcast Address",
+    "calculatorDescription": "Enter the target device’s IPv4 address and netmask to calculate the broadcast address.",
+    "ipv4Address": "IPv4 Address",
+    "ipv4Netmask": "IPv4 Netmask",
+    "cancel": "Cancel",
+    "apply": "Apply",
+    "errorIPv4Required": "IPv4 address is required.",
+    "errorIPv4Invalid": "Enter a valid IPv4 address.",
+    "errorNetmaskRequired": "IPv4 netmask is required.",
+    "errorNetmaskInvalid": "Enter a valid, contiguous IPv4 netmask.",
+    "errorPortInvalid": "Enter an integer from 1 to 65535.",
+    "toastSaveFailed": "Failed to save Wake on LAN devices.",
+    "toastVerifyFailed": "The save request succeeded, but the saved settings could not be verified. Refresh the list before retrying.",
+    "toastSettingsNotSaved": "The device did not retain the requested settings. Refresh the list and check that the firmware supports advanced Wake on LAN settings.",
+    "errorMacDuplicate": "A device with this MAC address already exists.",
     "title": "Wake on LAN",
     "subtitle": "Send a Magic Packet to wake up a remote device.",
     "addDeviceButton": "+ Add New Device",
@@ -406,6 +441,9 @@
     "en": "English"
   },
   "deviceConnect": {
+    "bindingExpiredTitle": "Binding request expired",
+    "restartBinding": "This binding cannot continue. Return to the device page and click “Connect to Cloud” again.",
+    "returnToDevice": "Return to device",
     "redirectingDashboard": "You’ll be redirected to your dashboard shortly, or you can go there now.",
     "saveName": "Save Device Name",
     "nameSaved": "Device name saved.",

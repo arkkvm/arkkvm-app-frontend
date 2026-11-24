@@ -63,11 +63,14 @@ export function useInputChannel() {
   const send = useCallback(
     <M extends InputMethodName>(call: InputSend<M>, channel?: RTCDataChannel | null) => {
       // If channel is provided, use it; otherwise use channelRef.current
-      const ch = channel ?? (call.method === 'keyboardReport' ? keyboardChannelRef.current : channelRef.current);
+      const ch =
+        channel ??
+        (call.method === 'keyboardReport' ? keyboardChannelRef.current : channelRef.current);
       if (!ch || ch.readyState !== 'open') return undefined;
       // Keyboard state transitions must remain ordered and must not be dropped:
       // dropping key-up can leave a key repeating on the remote device.
-      if (call.method !== 'keyboardReport' && ch.bufferedAmount > INPUT_BUFFERED_AMOUNT_LIMIT) return undefined;
+      if (call.method !== 'keyboardReport' && ch.bufferedAmount > INPUT_BUFFERED_AMOUNT_LIMIT)
+        return undefined;
       idRef.current += 1;
       if (idRef.current > Number.MAX_SAFE_INTEGER) idRef.current = 1;
 
@@ -90,20 +93,6 @@ export function useInputChannel() {
 
   const sendKeyboardReport = useCallback(
     (report: InputMethodParamsMap['keyboardReport']) => {
-      //        if(report.keys?.[0]){
-      //           report.keys = [
-
-      //   39, // Digit0
-
-      //   30, // Digit1
-
-      //   36, // Digit7
-
-      //   30, // Digit1
-      //   0,0
-
-      // ];
-      //         }
       send({ method: 'keyboardReport', params: report });
     },
     [send]

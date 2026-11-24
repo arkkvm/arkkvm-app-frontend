@@ -210,18 +210,17 @@ const VirtualMedia: React.FC<VirtualMediaProps> = ({
     if (now - lastSyncAtRef.current < 1000) return; // throttle 1s
     lastSyncAtRef.current = now;
     syncingRef.current = true;
-    const result = await wrap(
+    const response = await wrap(
       'syncState',
       sendAsync(
         {
           method: 'getVirtualMediaState',
-        },
-        {
-          resultOnly: true,
         }
       )
     );
-    const next = result || initVirtualMediaState;
+    syncingRef.current = false;
+    if (!response.success) return;
+    const next = response.result || initVirtualMediaState;
     setVirtualMediaState(prev => {
       const same = JSON.stringify(prev) === JSON.stringify(next);
       return same ? prev : next;

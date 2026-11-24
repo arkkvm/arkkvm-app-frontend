@@ -16,15 +16,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/utils';
-import { normalizeUrl } from '@/utils/common';
+import { parseVersions } from '@/utils/parse';
 import { useTranslation } from 'react-i18next';
 export interface IDeviceCard {
   cloudVersion?: string
   deviceId: string
   deviceName: string
   online: boolean
-  serverUrl?: string
-  rtcConfig?: RTCConfiguration
   onRename?: (deviceId: string, deviceName: string) => void
   onUnbind?: (deviceId: string, deviceName: string) => void
 }
@@ -34,13 +32,11 @@ export default function DeviceCard({
   deviceId,
   deviceName,
   online,
-  serverUrl,
-  rtcConfig,
   onRename,
   onUnbind,
 }: IDeviceCard) {
   const { t } = useTranslation('common');
-  const targetUrl = normalizeUrl(`/${cloudVersion || ''}/device/${deviceId}?deviceName=${deviceName}`);
+  const targetUrl = `/${parseVersions(cloudVersion)}/device/${encodeURIComponent(deviceId)}?deviceName=${encodeURIComponent(deviceName)}`;
 
   return (
     <div className="w-[329px] h-[303px] rounded-[4px] border border-[var(--border-color)] p-[24px]">
@@ -58,7 +54,7 @@ export default function DeviceCard({
         </div>
       </div>
       <div className="mt-[18px] mb-[16px] h-[175px]">
-        <DeviceCardPreview online={online} deviceId={deviceId} serverUrl={serverUrl} rtcConfig={rtcConfig} />
+        <DeviceCardPreview online={online} deviceId={deviceId} />
       </div>
       <div className="h-[24px] flex flex-row justify-between">
         <DropdownMenu>

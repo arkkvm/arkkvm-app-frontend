@@ -20,20 +20,19 @@ export const completedColumns = (t: TFunction): DataTableColumn<Row>[] => [
     title: t('toolbar.virtualUsbDrive.col.name'),
     dataIndex: 'name',
     sorter: true,
-    width: '60%',
-    className: 'max-w-0',
+    className: 'overflow-hidden',
     render: (name, record) => {
       const Icon = getFileIcon(String(name ?? ''), record.is_dir);
       const label = String(name ?? '');
       const isDir = !!record?.is_dir;
       return (
-        <span className="group inline-flex items-center gap-2 max-w-full min-w-0">
+        <span className="group flex w-full min-w-0 items-center gap-2">
           <Icon className="size-4 opacity-80 flex-shrink-0" />
           <span
             className={
               isDir
-                ? 'truncate hover:underline cursor-pointer min-w-0'
-                : 'truncate min-w-0'
+                ? 'min-w-0 flex-1 truncate hover:underline cursor-pointer'
+                : 'min-w-0 flex-1 truncate'
             }
             role={isDir ? 'button' : undefined}
             tabIndex={isDir ? 0 : -1}
@@ -54,7 +53,7 @@ export const completedColumns = (t: TFunction): DataTableColumn<Row>[] => [
     dataIndex: 'modified',
     className: 'capitalize',
     sorter: true,
-    width: '25%',
+    width: 176,
     render: ts => formatTime(ts as number),
   },
   {
@@ -62,7 +61,7 @@ export const completedColumns = (t: TFunction): DataTableColumn<Row>[] => [
     dataIndex: 'size',
     align: 'left',
     sorter: true,
-    width: '15%',
+    width: 104,
     render: (v, record) => {
       return record.is_dir ? '--' : humanSize(Number(v) || 0);
     },

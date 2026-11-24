@@ -1,4 +1,5 @@
 {
+  "cloudConnection": {"title": "云端连接", "forbidden": "云端拒绝了连接请求（403），请重新登录或检查访问权限。", "loading": "正在验证登录状态并准备连接…", "failed": "无法准备云端连接，请重新登录后重试。", "login": "重新登录"},
   "errors": {
     "rpcChannelClosed": "RPC 通道已关闭",
     "rpcDataChannelMissing": "RPC 数据通道不存在",

@@ -19,6 +19,8 @@
     "check": "eslint .",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "test:node": "node --test tests/node/*.test.mjs",
+    "test:unit": "vitest run",
     "prepare": "husky",
     "commitlint": "commitlint --edit"
   },

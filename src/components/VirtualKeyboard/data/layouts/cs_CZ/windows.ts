@@ -32,7 +32,7 @@ const KEY_LEGENDS: Record<string, KeyLegends> = {
   KeyL: { altGr: 'Ł' },
   Semicolon: { base: 'ů', shift: '"', altGr: '$' },
   Quote: { base: '§', shift: '!', altGr: 'ß' },
-  Backslash: { base: '¨', shift: "'", altGr: '¤' },
+  Backslash: { base: '¨', shift: '\'', altGr: '¤' },
 
   IntlBackslash: { base: '\\', shift: '|' },
   KeyZ: { base: 'y', shift: 'Y' },

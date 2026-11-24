@@ -11,7 +11,7 @@ import type {
   SendAsyncOptions,
   ToastMessageOption,
 } from '@/api/rpc/types';
-import { ErrorMessageKey, getErrorMessage } from '@/i18n/errors';
+import { ErrorMessageKey, getErrorMessage, getRpcErrorMessage } from '@/i18n/errors';
 import { useRTCStore } from '@/stores';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -27,18 +27,17 @@ export type {
   RpcSuccessResult,
   SendAsyncOptions,
 } from '@/api/rpc/types';
-export type {
-  MethodName,
-  MethodParamsMap,
-  MethodResultMap,
-} from '@/api/rpc/methods';
+export type { MethodName, MethodParamsMap, MethodResultMap } from '@/api/rpc/methods';
 
 type RpcStore = {
-  callbackStore: Map<string, (resp: JsonRpcResponse) => void>
-  pendingTimers: Map<string, number>
-  pendingResolvers: Map<string, (value: { result: null; success: false; error: JsonRpcError }) => void>
-  requestCounter: number
-}
+  callbackStore: Map<string, (resp: JsonRpcResponse) => void>;
+  pendingTimers: Map<string, number>;
+  pendingResolvers: Map<
+    string,
+    (value: { result: null; success: false; error: JsonRpcError }) => void
+  >;
+  requestCounter: number;
+};
 
 function toToastDetail(value: unknown): string | undefined {
   if (value == null) return undefined;
@@ -53,7 +52,6 @@ function toToastDetail(value: unknown): string | undefined {
 }
 
 declare global {
-
   var __jsonrpcStore__: RpcStore | undefined;
 }
 
@@ -95,7 +93,7 @@ function clearPending(id: number | string) {
 
 function clearAllPending() {
   // Resolve all pending promises with error before cleanup
-  pendingResolvers.forEach((resolve) => {
+  pendingResolvers.forEach(resolve => {
     resolve({
       result: null,
       success: false,
@@ -120,14 +118,10 @@ export interface UseJsonRpcOptions {
   // When the incoming message is a JsonRpcErrorResponse not handled by a pending callback,
   // show a toast automatically. If a function is provided, use its return as the message
   // (returning undefined will suppress the toast). Default: false.
-  showUnhandledErrorToast?:
-    | boolean
-    | ((resp: JsonRpcErrorResponse) => string | undefined)
+  showUnhandledErrorToast?: boolean | ((resp: JsonRpcErrorResponse) => string | undefined);
   // Toast for ANY incoming JsonRpcErrorResponse (even if a callback exists). Default: false.
   // If a function is provided, use its return as the message (undefined suppresses toast).
-  showIncomingErrorToast?:
-    | boolean
-    | ((resp: JsonRpcErrorResponse) => string | undefined)
+  showIncomingErrorToast?: boolean | ((resp: JsonRpcErrorResponse) => string | undefined);
 }
 
 export function useJsonRpc(
@@ -138,8 +132,8 @@ export function useJsonRpc(
   const peerConnectionState = useRTCStore(s => s.peerConnectionState);
 
   // Track channel readiness via state + event listeners so it updates on disconnect
-  const [isChannelReady, setIsChannelReady] = useState(
-    () => Boolean(rpcDataChannel && rpcDataChannel.readyState === 'open')
+  const [isChannelReady, setIsChannelReady] = useState(() =>
+    Boolean(rpcDataChannel && rpcDataChannel.readyState === 'open')
   );
   useEffect(() => {
     const ch = rpcDataChannel;
@@ -167,229 +161,190 @@ export function useJsonRpc(
     }
   }, [peerConnectionState]);
 
-  const send = useCallback(<M extends MethodName>(call: JsonRpcSend<M>) => {
-    const {
-      method,
-      onResponse,
-      onError,
-      successMessage,
-      errorMessage,
-      showUnhandledErrorToast,
-    } = call;
-    const compose = (opt?: ToastMessageOption, detail?: string) => {
-      if (!opt) return undefined;
-      if (typeof opt === 'string') return opt;
-      if ('text' in opt) return opt.text;
-      if ('prefix' in opt)
-        return detail ? `${opt.prefix}: ${detail}` : opt.prefix;
-      return undefined;
-    };
-    const ch = channelRef.current;
-    if (!ch) {
-      const detail = getErrorMessage(ErrorMessageKey.RpcDataChannelMissing);
-      const msg = compose(errorMessage, detail);
-      if (msg) toast.error(msg);
-      onError?.({
-        code: -32002,
-        message: detail,
-      });
-      return undefined;
-    }
-    if (ch.readyState !== 'open') {
-      const msg = compose(errorMessage, `Channel state is ${ch.readyState}`);
-      if (msg) toast.error(msg);
-      onError?.({
-        code: -32002,
-        message: `Channel state is ${ch.readyState}`,
-      });
-      return undefined;
-    }
-    const currentPeerConnectionState = peerConnectionStateRef.current;
-    if (isPeerConnectionUnavailable(currentPeerConnectionState)) {
-      const detail = getErrorMessage(ErrorMessageKey.RpcChannelClosed);
-      const msg = compose(errorMessage, detail);
-      if (msg) toast.error(msg);
-      onError?.({
-        code: -32003,
-        message: detail,
-        data: { peerConnectionState: currentPeerConnectionState },
-      });
-      return undefined;
-    }
-
-    if (ch.bufferedAmount > 1_000_000) {
-    }
-    requestCounter++;
-    if (requestCounter > Number.MAX_SAFE_INTEGER) {
-      requestCounter = 1;
-    }
-
-    getStore().requestCounter = requestCounter;
-    const base = { jsonrpc: '2.0' as const, method, id: requestCounter };
-    const payload = (
-      'params' in call ? { ...base, params: call.params } : base
-    ) as JsonRpcRequest<M>;
-    const typedOnResponse = onResponse as
-      | ((response: JsonRpcResponse<MethodResultMap[M]>) => void)
-      | undefined;
-    const wrappedOnResponse = typedOnResponse
-      ? (resp: JsonRpcResponse) => {
-          if (!('error' in resp)) {
-            const detail =
-              toToastDetail((resp as unknown as { result?: { data?: unknown; message?: unknown } })?.result?.data) ||
-              toToastDetail((resp as unknown as { result?: { data?: unknown; message?: unknown } })?.result?.message);
-            const msg = compose(successMessage, detail);
-            if (msg) toast.success(msg);
-          } else {
-            const msg = compose(
-              errorMessage,
-              toToastDetail(resp.error?.data) || resp.error?.message
-            );
-            if (msg && showUnhandledErrorToast) toast.error(msg);
-            onError?.(resp.error);
-          }
-          typedOnResponse(resp as JsonRpcResponse<MethodResultMap[M]>);
+  const send = useCallback(
+    <M extends MethodName>(call: JsonRpcSend<M>) => {
+      const { method, onResponse, onError, successMessage, errorMessage, showUnhandledErrorToast } =
+        call;
+      const compose = (opt?: ToastMessageOption, detail?: string) => {
+        if (typeof opt === 'string') return opt.trim() ? opt : undefined;
+        if (!opt || typeof opt !== 'object') return undefined;
+        if ('text' in opt) return typeof opt.text === 'string' && opt.text.trim() ? opt.text : undefined;
+        if ('prefix' in opt && typeof opt.prefix === 'string' && opt.prefix.trim()) {
+          return detail ? `${opt.prefix}: ${detail}` : opt.prefix;
         }
-      : undefined;
-
-    if (wrappedOnResponse) {
-      callbackStore.set(String(payload.id), wrappedOnResponse);
-    }
-
-    try {
-      const jsonStr = JSON.stringify(payload);
-      ch.send(jsonStr);
-      return payload.id;
-    } catch (err) {
-      const error: JsonRpcError = {
-        code: -32000,
-        message: err instanceof Error ? err.message : String(err),
+        return undefined;
       };
-      const msg = compose(errorMessage, error.message);
-      if (msg && showUnhandledErrorToast) toast.error(msg);
-      onError?.(error);
-      return undefined;
-    }
-  }, [channelRef]);
+      const ch = channelRef.current;
+      if (!ch) {
+        const detail = getErrorMessage(ErrorMessageKey.RpcDataChannelMissing);
+        const msg = compose(errorMessage, detail);
+        if (msg) toast.error(msg);
+        onError?.({
+          code: -32002,
+          message: detail,
+        });
+        return undefined;
+      }
+      if (ch.readyState !== 'open') {
+        const msg = compose(errorMessage, `Channel state is ${ch.readyState}`);
+        if (msg) toast.error(msg);
+        onError?.({
+          code: -32002,
+          message: `Channel state is ${ch.readyState}`,
+        });
+        return undefined;
+      }
+      const currentPeerConnectionState = peerConnectionStateRef.current;
+      if (isPeerConnectionUnavailable(currentPeerConnectionState)) {
+        const detail = getErrorMessage(ErrorMessageKey.RpcChannelClosed);
+        const msg = compose(errorMessage, detail);
+        if (msg) toast.error(msg);
+        onError?.({
+          code: -32003,
+          message: detail,
+          data: { peerConnectionState: currentPeerConnectionState },
+        });
+        return undefined;
+      }
 
-  const sendAsyncImpl = useCallback(
+      if (ch.bufferedAmount > 1_000_000) {
+      }
+      requestCounter++;
+      if (requestCounter > Number.MAX_SAFE_INTEGER) {
+        requestCounter = 1;
+      }
+
+      getStore().requestCounter = requestCounter;
+      const base = { jsonrpc: '2.0' as const, method, id: requestCounter };
+      const payload = (
+        'params' in call ? { ...base, params: call.params } : base
+      ) as JsonRpcRequest<M>;
+      const typedOnResponse = onResponse as
+        | ((response: JsonRpcResponse<MethodResultMap[M]>) => void)
+        | undefined;
+      const wrappedOnResponse = typedOnResponse
+        ? (resp: JsonRpcResponse) => {
+            if (!('error' in resp)) {
+              const detail =
+                toToastDetail(
+                  (resp as unknown as { result?: { data?: unknown; message?: unknown } })?.result
+                    ?.data
+                ) ||
+                toToastDetail(
+                  (resp as unknown as { result?: { data?: unknown; message?: unknown } })?.result
+                    ?.message
+                );
+              const msg = compose(successMessage, detail);
+              if (msg) toast.success(msg);
+            } else {
+              const msg = compose(errorMessage, getRpcErrorMessage(resp.error));
+              if (msg && showUnhandledErrorToast) toast.error(msg);
+              onError?.(resp.error);
+            }
+            typedOnResponse(resp as JsonRpcResponse<MethodResultMap[M]>);
+          }
+        : undefined;
+
+      if (wrappedOnResponse) {
+        callbackStore.set(String(payload.id), wrappedOnResponse);
+      }
+
+      try {
+        const jsonStr = JSON.stringify(payload);
+        ch.send(jsonStr);
+        return payload.id;
+      } catch (err) {
+        clearPending(payload.id);
+        const error: JsonRpcError = {
+          code: -32000,
+          message: err instanceof Error ? err.message : String(err),
+        };
+        const msg = compose(errorMessage, error.message);
+        if (msg && showUnhandledErrorToast) toast.error(msg);
+        onError?.(error);
+        return undefined;
+      }
+    },
+    [channelRef]
+  );
+
+  const sendAsync: JsonRpcSendAsync = useCallback(
     <M extends MethodName>(
       call: JsonRpcSend<M>,
-      opts?: SendAsyncOptions & {
-        resultOnly?: boolean
-      }
-    ): Promise<
-      opts extends { resultOnly: true }
-        ? MethodResultMap[M] | null
-        : RpcSuccessResult<M> | RpcErrorResult
-    > => {
+      opts?: SendAsyncOptions
+    ): Promise<RpcSuccessResult<M> | RpcErrorResult> => {
       const timeout = opts?.timeout ?? 60000;
-      const resultOnly = opts?.resultOnly ?? false;
-      const showUnhandledErrorToast = opts?.showUnhandledErrorToast ?? false;
-
-      // Helper to show error toast consistently
-      const showErrorToast = (error: { code: number; message: string; data?: unknown }) => {
+      const errorToast = opts?.showUnhandledErrorToast ?? call.showUnhandledErrorToast ?? true;
+      const showErrorToast = (error: JsonRpcError, id: string | number = '') => {
         try {
-          if (typeof showUnhandledErrorToast === 'function') {
-            const msg = showUnhandledErrorToast({
-              jsonrpc: '2.0',
-              error,
-              id: '',
-            });
-            if (msg) toast.error(msg);
-          } else if (showUnhandledErrorToast) {
-            const dataText = toToastDetail(error.data);
-            const msg =
-              dataText ||
-              error.message ||
-              getErrorMessage(ErrorMessageKey.RpcError, {
-                code: error.code,
-              });
-            toast.error(msg);
+          if (typeof errorToast === 'function') {
+            const message = errorToast({ jsonrpc: '2.0', error, id });
+            if (typeof message === 'string' && message.trim()) toast.error(message);
+          } else if (errorToast) {
+            toast.error(getRpcErrorMessage(error));
           }
         } catch {}
       };
 
-      return new Promise((resolve) => {
+      return new Promise(resolve => {
         let immediateError: JsonRpcError | undefined;
         const id = send<M>({
-          ...(call as JsonRpcSend<M>),
+          ...call,
+          errorMessage: undefined,
           showUnhandledErrorToast: false,
-          onError: (error: JsonRpcError) => {
+          onError: error => {
             immediateError = error;
-            call.onError?.(error);
-          },
-          onResponse: (resp: JsonRpcResponse<MethodResultMap[M]>) => {
-            clearPending(String((resp as { id?: unknown }).id ?? ''));
-
-            if ('error' in resp) {
-              showErrorToast(resp.error);
-              if (resultOnly) {
-                resolve(null);
-              } else {
-                resolve({ result: null, success: false, error: resp.error });
-              }
-              return;
+            try {
+              call.onError?.(error);
+            } catch {
+              // Error observers must not prevent request settlement.
             }
-
-            if (resultOnly) {
-              resolve(resp.result);
+          },
+          onResponse: (response: JsonRpcResponse<MethodResultMap[M]>) => {
+            clearPending(response.id);
+            if ('error' in response) {
+              showErrorToast(response.error, response.id);
+              resolve({ success: false, result: null, error: response.error });
             } else {
-              resolve({ result: resp.result, success: true });
+              resolve({ success: true, result: response.result });
             }
           },
         });
 
         if (typeof id !== 'number') {
-          // Channel not ready, resolve immediately with error
           const error = immediateError ?? {
             code: -32002,
-            message: getErrorMessage(ErrorMessageKey.RpcChannelNotReady, {
-              method: String((call as JsonRpcSend<M>).method),
-            }),
+            message: getErrorMessage(ErrorMessageKey.RpcChannelNotReady, { method: call.method }),
           };
           showErrorToast(error);
-          resolve(resultOnly ? null : {
-            result: null,
-            success: false,
-            error,
-          });
+          resolve({ success: false, result: null, error });
           return;
         }
 
         const key = String(id);
-        // Register resolver for cleanup on channel close (cast: Map only stores the error-path shape)
-        pendingResolvers.set(key, resolve as (value: { result: null; success: false; error: JsonRpcError }) => void);
+        pendingResolvers.set(key, value => {
+          showErrorToast(value.error, id);
+          resolve(value);
+        });
         const timer = window.setTimeout(() => {
           clearPending(key);
           const error = {
             code: -32001,
             message: getErrorMessage(ErrorMessageKey.RpcRequestTimedOut, {
-              method: String((call as JsonRpcSend<M>).method),
+              method: call.method,
               id,
               timeout,
             }),
           };
-          showErrorToast(error);
-          resolve(resultOnly ? null : {
-            result: null,
-            success: false,
-            error,
-          });
-          // reject(
-          //   new Error(
-          //     `RPC request timed out: ${(call as any).method} (#${id}) - ${timeout}ms`
-          //   )
-          // )
+          showErrorToast(error, id);
+          resolve({ success: false, result: null, error });
         }, timeout);
         pendingTimers.set(key, timer);
       });
     },
     [send]
   );
-  const sendAsync = sendAsyncImpl as JsonRpcSendAsync;
-  const isRpcReady =
-    isChannelReady && !isPeerConnectionUnavailable(peerConnectionState);
+  const isRpcReady = isChannelReady && !isPeerConnectionUnavailable(peerConnectionState);
 
   useEffect(() => {
     if (!rpcDataChannel) return;
@@ -407,9 +362,7 @@ export function useJsonRpc(
         } else {
           return;
         }
-        const payload = JSON.parse(text) as
-          | JsonRpcResponse
-          | JsonRpcRequest<MethodName>;
+        const payload = JSON.parse(text) as JsonRpcResponse | JsonRpcRequest<MethodName>;
 
         if ('method' in payload) {
           if (onRequest) onRequest(payload);
@@ -417,25 +370,22 @@ export function useJsonRpc(
         }
 
         if ('error' in payload) {
+          const incomingError: unknown = payload.error;
+          if (
+            !incomingError || typeof incomingError !== 'object' || Array.isArray(incomingError) ||
+            !('code' in incomingError) || typeof incomingError.code !== 'number' || !Number.isFinite(incomingError.code) ||
+            !('message' in incomingError) || typeof incomingError.message !== 'string'
+          ) {
+            payload.error = { code: -32603, message: getRpcErrorMessage(undefined) };
+          }
           const optAny = options?.showIncomingErrorToast;
           if (optAny) {
             try {
               if (typeof optAny === 'function') {
                 const m = optAny(payload);
-                if (m) toast.error(m);
+                if (typeof m === 'string' && m.trim()) toast.error(m);
               } else {
-                const dataText =
-                  typeof payload.error.data === 'string'
-                    ? payload.error.data
-                    : payload.error.data
-                      ? JSON.stringify(payload.error.data)
-                      : undefined;
-                toast.error(
-                  dataText ||
-                    `${getErrorMessage(ErrorMessageKey.RpcError, {
-                      code: payload.error.code,
-                    })}: ${payload.error.message}`
-                );
+                toast.error(getRpcErrorMessage(payload.error));
               }
             } catch {}
           }
@@ -443,42 +393,33 @@ export function useJsonRpc(
 
         const payloadWithId = payload as { id?: unknown };
         const hasId =
-          Object.prototype.hasOwnProperty.call(payload, 'id') &&
-          payloadWithId.id != null;
+          Object.prototype.hasOwnProperty.call(payload, 'id') && payloadWithId.id != null;
         const key = hasId ? String(payloadWithId.id) : undefined;
         const callback = key ? callbackStore.get(key) : undefined;
         if (callback) {
-          callback(payload);
-          if (key) {
-            callbackStore.delete(key);
-            clearPending(key);
+          try {
+            callback(payload);
+          } finally {
+            if (key) {
+              callbackStore.delete(key);
+              clearPending(key);
+            }
           }
         }
 
         if (!callback && !hasId && 'error' in payload) {
           const opt = options?.showUnhandledErrorToast;
-          const dataText =
-            typeof payload.error.data === 'string'
-              ? payload.error.data
-              : payload.error.data
-                ? JSON.stringify(payload.error.data)
-                : undefined;
-          const defaultMsg =
-            dataText ||
-            `${getErrorMessage(ErrorMessageKey.RpcError, {
-              code: payload.error.code,
-            })}: ${payload.error.message}`;
+          const defaultMsg = getRpcErrorMessage(payload.error);
           try {
             if (typeof opt === 'function') {
               const msg = opt(payload);
-              if (msg) toast.error(msg);
+              if (typeof msg === 'string' && msg.trim()) toast.error(msg);
             } else if (opt) {
               toast.error(defaultMsg);
             }
           } catch {}
         }
-      } catch {
-      }
+      } catch {}
     };
 
     const closeHandler = () => {
@@ -500,13 +441,15 @@ export function useJsonRpc(
         rpcDataChannel.removeEventListener('error', errorHandler as EventListener);
       } catch {}
     };
-  }, [rpcDataChannel, onRequest, options?.showUnhandledErrorToast]);
+  }, [
+    rpcDataChannel,
+    onRequest,
+    options?.showUnhandledErrorToast,
+    options?.showIncomingErrorToast,
+  ]);
 
   // Memoize the returned tuple to keep a stable reference.
-  return useMemo(
-    () => [send, isRpcReady, sendAsync] as const,
-    [send, isRpcReady, sendAsync]
-  );
+  return useMemo(() => [send, isRpcReady, sendAsync] as const, [send, isRpcReady, sendAsync]);
 }
 
-export type JsonRpcHandle = ReturnType<typeof useJsonRpc>
+export type JsonRpcHandle = ReturnType<typeof useJsonRpc>;

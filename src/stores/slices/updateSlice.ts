@@ -11,6 +11,8 @@ export interface VersionInfo {
   updateAppVersion: string | null
   /** Available system update version. */
   updateSystemVersion: string | null
+  /** Release notes for the available system update. */
+  updateSystemSummary: string
 }
 
 export type OTAState = {
@@ -102,6 +104,7 @@ const defaultOTAState = (): OTAState => ({
     currentSystemVersion: '',
     updateAppVersion: null,
     updateSystemVersion: null,
+    updateSystemSummary: '',
   },
   appDownloadProgress: 0,
   appDownloadFinishedAt: null,

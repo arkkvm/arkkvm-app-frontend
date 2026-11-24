@@ -254,25 +254,22 @@ const SettingNetwork: FC<SettingNetworkProps> = ({ onReconnect }) => {
     onCountdownExpire?: () => void;
   } | null>(null);
   const getNetworkSettings = useCallback(async () => {
-    const [networkState, networkSettings] = await Promise.all([
+    const [networkStateResponse, networkSettingsResponse] = await Promise.all([
       sendAsync(
         {
           method: 'getNetworkState',
-        },
-        {
-          resultOnly: true,
         }
       ),
       sendAsync(
         {
           method: 'getNetworkSettings',
-        },
-        {
-          resultOnly: true,
         }
       ),
     ]);
 
+    if (!networkStateResponse.success || !networkSettingsResponse.success) return;
+    const networkState = networkStateResponse.result;
+    const networkSettings = networkSettingsResponse.result;
     const formValue = buildNetworkSettingsFormValue(networkSettings, networkState);
     const buildNetworkStatus = buildNetworkStatusFormValue(networkState, networkSettings);
     setNetworkStatus(buildNetworkStatus);
@@ -284,15 +281,13 @@ const SettingNetwork: FC<SettingNetworkProps> = ({ onReconnect }) => {
   }, [sendAsync, networkStatus]);
   const getVlanSettings = useCallback(async () => {
     start('getVlanSettings');
-    const resp = await sendAsync(
+    const response = await sendAsync(
       { method: 'getVlanSettings' },
-      {
-        resultOnly: true,
-        showUnhandledErrorToast: true,
-      }
+      { showUnhandledErrorToast: true }
     );
     stop('getVlanSettings');
-    const vlanSettings = resp?.settings;
+    if (!response.success) return;
+    const vlanSettings = response.result?.settings;
     if (vlanSettings) {
       const formValue: VlanSettingsMode = { ...vlanSettings };
       const vlan_enabled = vlanSettings.vlan_enabled;
@@ -387,7 +382,7 @@ const SettingNetwork: FC<SettingNetworkProps> = ({ onReconnect }) => {
           }
         );
         stop('setNetworkSettings');
-        const errorCode = result?.error?.code;
+        const errorCode = result.success ? undefined : result.error.code;
         const envTarget = env.target;
 
         if (willRedirect && (result?.success || errorCode === -32003)) {
@@ -793,8 +788,6 @@ const SettingNetwork: FC<SettingNetworkProps> = ({ onReconnect }) => {
 
             setApplyDialogData(prev => prev && { ...prev, disableActions: true });
             const targetIp = vlanResult?.targetIp;
-
-            // debugger;
 
             setTimeout(async () => {
               setApplyDialogOpen(false);

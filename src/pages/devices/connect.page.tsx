@@ -9,7 +9,6 @@ import {
   logCloudRegistration,
   readCloudRegistrationContext,
   saveCloudRegistrationName,
-  saveCloudRegistrationCredentials,
 } from '@/utils/cloudRegistrationContext';
 import { parseVersions } from '@/utils/parse';
 import { normalizeDeviceId } from '@/utils/security';
@@ -23,7 +22,7 @@ export const meta = {
   target: 'cloud',
 };
 
-type Account = Pick<UserInfo, 'email' | 'displayName' | 'identities'>;
+type Account = Pick<UserInfo, 'id' | 'email' | 'displayName' | 'identities'>;
 type DeviceDetail = { id?: unknown; name?: unknown; cloudVersion?: unknown };
 type Flow =
   | 'loading'
@@ -49,22 +48,19 @@ export default function ConnectDevicePage() {
   const [flow, setFlow] = useState<Flow>('loading');
   const [error, setError] = useState('');
   const [bindingConflict, setBindingConflict] = useState<ReturnType<typeof readDeviceBindingConflict>>(null);
-  const preparedBinding = useRef<{ deviceId: string; pairingToken: string; webToken: string } | null>(null);
   const [switching, setSwitching] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const confirmationRequest = useRef<{
-    deviceId: string;
-    webToken: string;
-    attempt: number;
-    promise: ReturnType<typeof request.post<DeviceBindingResponse>>;
-  } | null>(null);
   const submitLock = useRef(false);
   const nameSaved = useRef(false);
   const switchLock = useRef(false);
   const completionContext = useRef<ReturnType<typeof readCloudRegistrationContext>>(null);
+  const accountSession = useRef<{ id: UserInfo['id']; token: string | null } | null>(null);
+  const confirmationEpoch = useRef(0);
+  const confirmationAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    preparedBinding.current = null;
+    confirmationEpoch.current++;
+    accountSession.current = null;
     setBindingConflict(null);
     if (!deviceId) {
       navigate('/devices/list', { replace: true });
@@ -75,7 +71,7 @@ export default function ConnectDevicePage() {
       (nameSaved.current && completionContext.current?.deviceId === deviceId
         ? completionContext.current
         : null);
-    if (!context || !context.pairingToken) {
+    if (!context || !context.requestId) {
       setError(t('deviceConnect.expired'));
       setFlow('failed');
       return;
@@ -114,44 +110,21 @@ export default function ConnectDevicePage() {
             setFlow('failed');
             return;
           }
-          setSystemVersion(parseVersions(detail.data.cloudVersion));
+          setSystemVersion(parseVersions(detail.data.cloudVersion) || '');
           setFlow('success');
           return;
         }
 
+        const token = localStorage.getItem('token');
         const user = await getUserInfo(true);
         if (cancelled) return;
-        if (!user) {
+        if (!user || !token || localStorage.getItem('token') !== token) {
           setError(t('deviceConnect.accountError'));
           setFlow('failed');
           return;
         }
+        accountSession.current = { id: user.id, token };
         setAccount(user);
-        const webToken = localStorage.getItem('token');
-        if (!webToken) throw new Error('Missing login session');
-        // Reuse the in-flight result across effect replays and language changes.
-        let preparation = confirmationRequest.current;
-        if (!preparation || preparation.deviceId !== deviceId || preparation.webToken !== webToken ||
-            preparation.attempt !== attempt) {
-          preparation = {
-            deviceId, webToken, attempt,
-            promise: request.post<DeviceBindingResponse>(`/devices/${deviceId}/bind`, undefined, {
-              timeout: 15000,
-              headers: { Authorization: `Bearer ${webToken}` },
-            }),
-          };
-          confirmationRequest.current = preparation;
-        }
-        const confirmation = await preparation.promise;
-        if (cancelled) return;
-        if (!confirmation.success || confirmation.data?.deviceId !== deviceId ||
-            typeof confirmation.data.tempToken !== 'string' || !confirmation.data.tempToken) {
-          setBindingConflict(readDeviceBindingConflict(confirmation.data));
-          setError(t('deviceConnect.confirmationError'));
-          setFlow('failed');
-          return;
-        }
-        preparedBinding.current = { deviceId, pairingToken: confirmation.data.tempToken, webToken };
         setFlow('confirm');
       } catch {
         if (!cancelled) {
@@ -162,6 +135,9 @@ export default function ConnectDevicePage() {
     })();
     return () => {
       cancelled = true;
+      confirmationEpoch.current++;
+      confirmationAbort.current?.abort();
+      submitLock.current = false;
     };
   }, [attempt, completing, deviceId, getUserInfo, navigate, t]);
 
@@ -177,40 +153,55 @@ export default function ConnectDevicePage() {
     logCloudRegistration('connect-read-storage', deviceId, context || {}, {
       hasContext: !!context, ageMs: context ? Date.now() - context.createdAt : null,
     });
-    if (!context?.pairingToken || !saveCloudRegistrationName(deviceId, name)) {
+    if (!context?.requestId || !saveCloudRegistrationName(deviceId, name)) {
       setError(t('deviceConnect.expired'));
       setFlow('failed');
       return;
     }
     submitLock.current = true;
+    const epoch = confirmationEpoch.current;
+    const controller = new AbortController();
+    confirmationAbort.current = controller;
     setError('');
     setFlow('handoff');
     try {
-      const prepared = preparedBinding.current;
-      if (!prepared || prepared.deviceId !== deviceId ||
-          localStorage.getItem('token') !== prepared.webToken) {
+      const session = accountSession.current;
+      if (!session || !session.token || localStorage.getItem('token') !== session.token)
         throw new Error('Account confirmation expired');
+      const currentUser = await getUserInfo(true);
+      if (epoch !== confirmationEpoch.current || controller.signal.aborted) return;
+      if (!currentUser || currentUser.id !== session.id || localStorage.getItem('token') !== session.token)
+        throw new Error('Account confirmation expired');
+      const csrfToken = localStorage.getItem('cloudCsrfToken');
+      const confirmation = await request.post<DeviceBindingResponse>(`/devices/${deviceId}/bind`,
+        { requestId: context.requestId, confirm: true }, {
+          timeout: 15000,
+          signal: controller.signal,
+          ...(csrfToken ? { headers: { 'X-CSRF-Token': csrfToken } } : {}),
+        });
+      if (epoch !== confirmationEpoch.current || controller.signal.aborted) return;
+      if (localStorage.getItem('token') !== session.token)
+        throw new Error('Account confirmation expired');
+      if (!confirmation.success || confirmation.data?.deviceId !== deviceId ||
+          confirmation.data.requestId !== context.requestId || !confirmation.data.tempToken ||
+          !confirmation.data.deviceReturnTo) {
+        setBindingConflict(readDeviceBindingConflict(confirmation.data));
+        throw new Error('Confirmation failed');
       }
-      const { pairingToken, webToken } = prepared;
-      if (!saveCloudRegistrationCredentials(deviceId, {
-        pairingToken, webToken, oidcGoogle: context.oidcGoogle, clientId: context.clientId,
-      })) throw new Error('Registration context expired');
-      const params = new URLSearchParams({
-        deviceId,
-        token: pairingToken,
-        loginToken: webToken,
-        ...(context.oidcGoogle ? { oidcGoogle: context.oidcGoogle } : {}),
-        ...(context.clientId ? { clientId: context.clientId } : {}),
-      });
-      logCloudRegistration('handoff-to-device', deviceId, { pairingToken, webToken }, {
-        destinationOrigin: new URL(context.deviceReturnTo).origin,
-      });
-      window.location.replace(`${context.deviceReturnTo}?${params}`);
+      const callback = new URL(confirmation.data.deviceReturnTo);
+      if (!['http:', 'https:'].includes(callback.protocol) || callback.pathname !== '/ad-login' || callback.username || callback.password)
+        throw new Error('Invalid callback');
+      callback.hash = new URLSearchParams({ requestId: context.requestId, deviceId, token: confirmation.data.tempToken }).toString();
+      window.location.replace(callback.toString());
     } catch {
+      if (epoch !== confirmationEpoch.current || controller.signal.aborted) return;
       setError(t('deviceConnect.confirmationError'));
       setFlow('failed');
     } finally {
-      submitLock.current = false;
+      if (epoch === confirmationEpoch.current) {
+        submitLock.current = false;
+        confirmationAbort.current = null;
+      }
     }
   };
 
@@ -224,7 +215,6 @@ export default function ConnectDevicePage() {
     if (!context) return;
     switchLock.current = true;
     setSwitching(true);
-    preparedBinding.current = null;
     setError('');
     try {
       // No binding exists before registration; switch only the login session.
@@ -242,9 +232,10 @@ export default function ConnectDevicePage() {
       });
       setFlow('handoff');
       const params = new URLSearchParams({
+        requestId: context.requestId,
         deviceId,
         returnTo: `${window.location.origin}/ad-login`,
-        deviceReturnTo: context.deviceReturnTo,
+        systemVersion: context.systemVersion,
         switchAccount: '1',
         ...(context.firmwareVersion ? { fw: context.firmwareVersion } : {}),
       });
