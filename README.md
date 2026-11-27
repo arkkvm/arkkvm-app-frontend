@@ -1,5 +1,7 @@
 # ArkKVM Frontend
 
+[ArkKVM](https://www.arkkvm.com/) is an open-source, all-in-one remote KVM platform — [product information & official site](https://www.arkkvm.com/).
+
 ## Overview
 
 ArkKVM Frontend is the web frontend for ArkKVM device and cloud workflows. It is not a complete standalone KVM system.
